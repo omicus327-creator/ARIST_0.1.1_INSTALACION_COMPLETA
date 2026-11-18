@@ -1,0 +1,28 @@
+:root{--violet:#69aaff;--cyan:#59dbff}
+.ambient-a{background:#146de4}.ambient-b{background:#1a9dbb}
+.brand-mark{background:linear-gradient(145deg,#a8e7ff,#379df0 60%,#164f9d);box-shadow:0 5px 22px #399ff34d}
+.new-chat{border-color:#4daeff45;background:linear-gradient(110deg,#287ff21a,#35d6ef0b);color:#e5f5ff}
+.new-chat span,.nav-icon,.sparkle,.suggestion>span{color:#72bcff}
+.pulse-dot.off{background:#55aaff;box-shadow:0 0 10px #3698ff80}
+.avatar{background:linear-gradient(145deg,#65baff,#2858a2)}
+.private-label span{color:#80dfff}
+.model-name{color:#e7f4ff}.online-dot{background:#58d4f2}.pulse-dot{background:#65d9e8;box-shadow:0 0 10px #55caff80}
+.orb{background:radial-gradient(circle at 32% 25%,#e7f8ff,#65baff 30%,#266dcb 65%,#173447);box-shadow:0 0 37px #42baff63,inset -7px -8px 20px #10284b}
+.orb-ring{border-color:#7ecbff35}.ring-two{border-color:#55dcff38}
+h1 em{background:linear-gradient(90deg,#7fbdff,#6ee5f3);background-clip:text}
+.suggestion:hover{border-color:#56b8ff66;background:#3ca8ff0c}
+.user .bubble{background:#399eff1b;border-color:#4eaaff35}
+.bubble code{color:#92d9ff}.typing{color:#8bcfff}
+.send-button{background:linear-gradient(145deg,#8bd9ff,#3489ee);box-shadow:0 4px 15px #56b8ff48}
+.eyebrow{color:#91cfff}.eyebrow .pulse-dot{background:#63dfff;box-shadow:0 0 10px #48cfff}
+.daily-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left;margin:20px auto 0;max-width:620px}
+.daily-card{min-height:77px;padding:12px 14px;border:1px solid #ffffff12;border-radius:13px;background:linear-gradient(135deg,#ffffff09,#ffffff03);color:#e9f2ff;text-decoration:none}
+.moodle-card{transition:.2s}.moodle-card:hover{border-color:#56b8ff55;background:#3ca8ff0c}
+.daily-heading{font-size:9px;letter-spacing:.12em;color:#81bff1;font-weight:700;margin-bottom:9px}.daily-heading span{font-size:13px;margin-right:5px;color:#64ceff}
+.project-list{display:flex;flex-wrap:wrap;gap:6px}.project-row{display:flex;align-items:center;gap:5px;border:1px solid #ffffff0d;border-radius:7px;padding:5px 7px;color:#d2deee;font-size:9px;max-width:100%}.project-row span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.project-mark{color:#78c8ff}.quiet{font-size:10px;color:#8d94a9}
+.moodle-card strong{display:block;font-size:11px;font-weight:600}.moodle-card small{display:block;margin-top:5px;font-size:9px;color:#8e9db2}.moodle-card small i{float:right;font-style:normal;color:#78c8ff}
+body.is-listening .main{box-shadow:0 0 0 1px #38baff55,0 0 30px #159bff22,0 24px 80px #0005,inset 0 1px 0 #ffffff0b}
+body.is-listening .composer{border-color:#42bdff66;box-shadow:0 0 24px #198cff32,0 12px 45px #0003}
+body.is-listening .send-button{animation:listenPulse 1.2s ease-in-out infinite alternate}
+@keyframes listenPulse{to{box-shadow:0 0 22px #43ccffbb;filter:brightness(1.2)}}
+@media(max-width:800px){.daily-cards{grid-template-columns:1fr;max-width:390px;margin-top:17px}.daily-card{min-height:70px}}

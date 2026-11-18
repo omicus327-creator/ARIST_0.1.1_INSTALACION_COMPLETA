@@ -1,11 +1,14 @@
 from __future__ import annotations
 import os
 from pathlib import Path
+import sys
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parents[1]
+FROZEN = bool(getattr(sys, 'frozen', False))
+ROOT = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / '.env')
-MEMORY_DIR = Path(os.getenv('ARIST_MEMORY_DIR', r'D:\ARIST\conversaciones')).expanduser().resolve()
+default_memory = ROOT / 'data' / 'conversaciones' if FROZEN else Path(r'D:\ARIST\conversaciones')
+MEMORY_DIR = Path(os.getenv('ARIST_MEMORY_DIR', str(default_memory))).expanduser().resolve()
 MEMORY_DIR.mkdir(parents=True, exist_ok=True)
 
 def env_path(name: str, default: Path) -> Path:
@@ -26,7 +29,9 @@ CLOUD_MODEL = os.getenv('ARIST_CLOUD_MODEL', '')
 CLOUD_API_KEY = os.getenv('ARIST_CLOUD_API_KEY', '')
 VOICE_LANGUAGE = os.getenv('ARIST_VOICE_LANGUAGE', 'es-MX')
 WAKE_WORD = os.getenv('ARIST_WAKE_WORD', 'arist')
-VOSK_MODEL_PATH = os.getenv('ARIST_VOSK_MODEL_PATH', '')
+bundled_vosk = Path(getattr(sys, '_MEIPASS', ROOT)) / 'models' / 'vosk-model-small-es-0.42'
+VOSK_MODEL_PATH = os.getenv('ARIST_VOSK_MODEL_PATH', str(bundled_vosk) if FROZEN and bundled_vosk.is_dir() else '')
+MOODLE_URL = os.getenv('ARIST_MOODLE_URL', 'https://moodlesanjose.sems.udg.mx').rstrip('/')
 PRINTER_BACKEND = os.getenv('ARIST_PRINTER_BACKEND', 'none').lower()
 OCTOPRINT_URL = os.getenv('ARIST_OCTOPRINT_URL', '').rstrip('/')
 OCTOPRINT_API_KEY = os.getenv('ARIST_OCTOPRINT_API_KEY', '')

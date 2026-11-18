@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090c16"><title>ARIST — Tu espacio</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/blue.css?v=2">
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <div class="shell">
+    <aside class="sidebar glass">
+      <div class="brand"><div class="brand-mark">A</div><div><strong>ARIST</strong><span>Tu espacio inteligente</span></div><button class="icon-button mobile-close" id="closeSidebar" aria-label="Cerrar menú">×</button></div>
+      <button class="new-chat" id="newChat"><span>＋</span> Nueva conversación</button>
+      <div class="side-label">ESPACIO DE TRABAJO</div>
+      <button class="nav-item active"><span class="nav-icon">◉</span> Asistente <span class="online-dot"></span></button>
+      <button class="nav-item" id="helpButton"><span class="nav-icon">⌘</span> Qué puede hacer</button>
+      <div class="sidebar-spacer"></div>
+      <div class="model-card"><div class="model-top"><span class="pulse-dot" id="statusDot"></span><span id="connectionText">Comprobando conexión…</span><button class="icon-button refresh" id="refreshStatus" aria-label="Actualizar conexión">↻</button></div><div class="model-name" id="modelName">ARIST local</div><div class="model-foot" id="providerName">Modelo de IA</div></div>
+      <div class="profile"><div class="avatar">S</div><div><strong>Tu ARIST</strong><span>Asistente personal</span></div><span class="more">•••</span></div>
+    </aside>
+    <main class="main glass">
+      <header class="topbar"><button class="icon-button menu-button" id="openSidebar" aria-label="Abrir menú">☰</button><div class="crumb"><span>Tu espacio</span><b>/</b><strong>Asistente</strong></div><div class="top-actions"><span class="private-label"><span>◆</span> Privado y local</span><button class="icon-button" title="Ajustes" aria-label="Ajustes">⚙</button></div></header>
+      <section class="conversation" id="conversation">
+        <div class="welcome" id="welcome"><div class="orb-wrap"><div class="orb"><span>A</span></div><i class="orb-ring ring-one"></i><i class="orb-ring ring-two"></i></div><div class="eyebrow"><span class="pulse-dot"></span> <span id="greeting">LISTO PARA AYUDARTE</span></div><h1>¿Qué vamos a<br><em>crear hoy?</em></h1><p>Soy ARIST, tu espacio para pensar, construir y resolver.</p><div class="daily-cards"><div class="daily-card"><div class="daily-heading"><span>◌</span> TUS PROYECTOS</div><div class="project-list" id="projects"><span class="quiet">Preparando tu espacio…</span></div></div><a class="daily-card moodle-card" href="/moodle" target="_blank"><div class="daily-heading"><span>▦</span> MOODLE · SEMS UDG</div><strong>Revisa tu espacio escolar</strong><small>Abre cursos, avisos y tareas pendientes <i>↗</i></small></a></div>
+          <div class="suggestions"><button class="suggestion" data-prompt="Ayúdame a entender cómo funciona este proyecto."><span>⌘</span><b>Explorar mi proyecto</b><small>Entiende código y arquitectura</small><i>↗</i></button><button class="suggestion" data-prompt="Dame ideas para empezar algo nuevo."><span>✳</span><b>Desarrollar una idea</b><small>De la primera idea al plan</small><i>↗</i></button><button class="suggestion" data-prompt="¿Qué puedes hacer por mí? Muéstrame tus capacidades."><span>◎</span><b>Conocer a ARIST</b><small>Descubre todo lo que puedo hacer</small><i>↗</i></button></div>
+        </div>
+        <div class="messages" id="messages" aria-live="polite"></div>
+      </section>
+      <footer class="composer-wrap"><form class="composer glass-inner" id="chatForm"><textarea id="messageInput" rows="1" placeholder="Escribe lo que tienes en mente…" aria-label="Mensaje para ARIST"></textarea><div class="composer-bottom"><div class="composer-hint"><span class="sparkle">✳</span><span id="voiceHint">ARIST puede cometer errores. Verifica la información importante.</span></div><button class="send-button" id="sendButton" type="submit" aria-label="Enviar mensaje"><span>↑</span></button></div></form><div class="footer-note">Hecho para crear, descubrir y avanzar <span>✳</span></div></footer>
+    </main>
+  </div><script src="/app.js"></script>
+</body></html>

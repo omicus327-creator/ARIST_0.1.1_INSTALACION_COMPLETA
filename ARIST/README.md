@@ -85,6 +85,14 @@ No es necesario descargar ambos. El modelo se descarga por separado y no está i
 
 También puedes usar `run_arist.bat` después de instalar dependencias.
 
+### Interfaz de chat
+
+Para abrir el espacio visual de ARIST, ejecuta `run_arist_app.bat`. Se abrirá como una ventana de aplicación, servida localmente en `http://127.0.0.1:8765`; el servidor y la escucha por palabra clave siguen activos al cerrar la ventana. Ollama debe estar iniciado y el modelo configurado en `.env` instalado. Las conversaciones de esta interfaz usan el mismo contexto persistente de ARIST. Si el modelo Vosk está configurado, la app queda esperando localmente la palabra «ARIST»; al activarse, aparece una franja azul estrecha solo en el borde inferior de la pantalla. La bienvenida muestra la hora local y elementos recientes de `workspace/`. La palabra de activación y el brillo requieren acceso al micrófono de Windows.
+
+ARIST incluye un acceso directo a [Moodle SEMS UDG](https://moodlesanjose.sems.udg.mx). La página requiere iniciar sesión; la consulta automática de cursos y tareas requiere habilitar un acceso autenticado de Moodle y aún no está disponible en esta versión.
+
+Para iniciar ARIST automáticamente al iniciar sesión en Windows, ejecuta `.CONFIGURAR_INICIO_ARIST.ps1`. Para quitarlo, ejecuta `.CONFIGURAR_INICIO_ARIST.ps1 -Quitar`.
+
 ## 5. Voz (opcional)
 
 Ejecuta:
