@@ -12,6 +12,7 @@ class ConversationStore:
         self.transcript_path = self.folder / "conversaciones.jsonl"
         self.ai_context_path = self.folder / "contexto_ia.json"
         self.memory_path = self.folder / "memoria.json"
+        self.facts_path = self.folder / "recuerdos.json"
 
     def log(self, role: str, content: str) -> None:
         record = {
@@ -63,3 +64,27 @@ class ConversationStore:
         temporary = self.memory_path.with_suffix(".json.tmp")
         temporary.write_text(payload, encoding="utf-8")
         temporary.replace(self.memory_path)
+
+    def load_facts(self) -> list[str]:
+        if not self.facts_path.is_file():
+            return []
+        try:
+            facts = json.loads(self.facts_path.read_text(encoding="utf-8"))
+            if isinstance(facts, list):
+                return [fact.strip() for fact in facts if isinstance(fact, str) and fact.strip()][-100:]
+        except (OSError, ValueError, json.JSONDecodeError):
+            pass
+        return []
+
+    def save_fact(self, fact: str) -> bool:
+        fact = fact.strip()
+        if not fact:
+            return False
+        facts = self.load_facts()
+        if fact.casefold() in {item.casefold() for item in facts}:
+            return False
+        facts.append(fact)
+        temporary = self.facts_path.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(facts[-100:], ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(self.facts_path)
+        return True

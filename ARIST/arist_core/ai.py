@@ -17,6 +17,9 @@ class AIClient:
         return [m.get('name','') for m in r.json().get('models', [])]
 
     def chat(self, prompt: str) -> str:
+        facts = self.store.load_facts()
+        if facts:
+            self.history[0] = {'role':'system','content':SYSTEM_PROMPT + '\n\nRecuerdos guardados del usuario (úsalos si son pertinentes):\n- ' + '\n- '.join(facts)}
         self.history.append({'role':'user','content':prompt})
         if len(self.history) > 21:
             self.history = [self.history[0]] + self.history[-20:]
