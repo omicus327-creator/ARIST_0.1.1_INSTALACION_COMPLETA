@@ -13,6 +13,9 @@
       <div class="side-label">ESPACIO DE TRABAJO</div>
       <button class="nav-item active"><span class="nav-icon">◉</span> Asistente <span class="online-dot"></span></button>
       <button class="nav-item" id="helpButton"><span class="nav-icon">⌘</span> Qué puede hacer</button>
+      <button class="nav-item" id="openCamera"><span class="nav-icon">◎</span> Reconocer con cámara</button>
+      <button class="nav-item" id="openApp"><span class="nav-icon">▣</span> Abrir aplicación</button>
+      <button class="nav-item" id="searchInternet"><span class="nav-icon">⌕</span> Buscar en internet</button>
       <div class="sidebar-spacer"></div>
       <div class="model-card"><div class="model-top"><span class="pulse-dot" id="statusDot"></span><span id="connectionText">Comprobando conexión…</span><button class="icon-button refresh" id="refreshStatus" aria-label="Actualizar conexión">↻</button></div><div class="model-name" id="modelName">ARIST local</div><div class="model-foot" id="providerName">Modelo de IA</div></div>
       <div class="profile"><div class="avatar">S</div><div><strong>Tu ARIST</strong><span>Asistente personal</span></div><span class="more">•••</span></div>
@@ -27,5 +30,14 @@
       </section>
       <footer class="composer-wrap"><form class="composer glass-inner" id="chatForm"><textarea id="messageInput" rows="1" placeholder="Escribe lo que tienes en mente…" aria-label="Mensaje para ARIST"></textarea><div class="composer-bottom"><div class="composer-hint"><span class="sparkle">✳</span><span id="voiceHint">ARIST puede cometer errores. Verifica la información importante.</span></div><button class="send-button" id="sendButton" type="submit" aria-label="Enviar mensaje"><span>↑</span></button></div></form><div class="footer-note">Hecho para crear, descubrir y avanzar <span>✳</span></div></footer>
     </main>
-  </div><script src="/app.js"></script>
+  </div>
+  <style>.camera-panel{position:fixed;z-index:20;right:28px;top:28px;width:min(360px,calc(100vw - 32px));padding:14px;border:1px solid #aaa0ff55;border-radius:16px;background:#101322;box-shadow:0 18px 60px #0009}.camera-panel[hidden]{display:none}.camera-panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.camera-panel video{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:#05060a;transform:scaleX(-1)}.camera-panel p{font-size:12px;color:#c4c7d7}</style>
+  <section class="camera-panel" id="handMousePanel" hidden aria-live="polite">
+    <header><strong>Reconocimiento visual</strong><button class="icon-button" id="closeHandMouse" aria-label="Apagar cámara">×</button></header>
+    <video id="handMouseVideo" autoplay muted playsinline></video>
+    <p id="handMouseStatus">Solicitando acceso a la cámara…</p>
+    <p id="cameraPrivacy" class="camera-private">La imagen se analiza en este equipo y no se guarda.</p>
+    <div class="camera-actions"><button class="new-chat" id="analyzeCamera" disabled>Analizar lo que veo</button><button class="new-chat" id="stopHandMouse">Apagar cámara</button></div>
+  </section>
+  <script src="/app.js"></script>
 </body></html>

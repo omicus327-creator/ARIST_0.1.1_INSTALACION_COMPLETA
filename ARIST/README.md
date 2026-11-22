@@ -144,6 +144,12 @@ Instala Vosk, descarga el modelo pequeño de español y configura la ruta en `.e
 
 Vosk detecta localmente la palabra clave. La transcripción de la orden posterior sigue usando Google Speech Recognition y requiere Internet. Por tanto, esta versión no tiene reconocimiento de órdenes completamente offline.
 
+## Reconocimiento visual con cámara
+
+En la aplicación, elige **Reconocer con cámara** y concede permiso a Windows. La cámara solo se activa al pulsar ese control. Pulsa **Analizar lo que veo** para enviar una imagen fija al modelo local `qwen2.5vl:3b` mediante Ollama. ARIST muestra una descripción de los objetos y la escena; no guarda la imagen. Si usas otro modelo de visión, configura `ARIST_VISION_MODEL` en `.env`.
+
+La función requiere que Ollama esté iniciado y que el modelo esté instalado (`ollama pull qwen2.5vl:3b`).
+
 ## 7. Comprobar instalación
 
 ```powershell
@@ -207,6 +213,8 @@ Comandos:
 - `inicia impresion <archivo.gcode>`
 - `estado impresora`
 - `historial`
+- `abre aplicacion <nombre>` (abre un acceso directo del menu Inicio)
+- `busca en internet <consulta>` (abre los resultados en una ventana nativa de ARIST; ARIST no los lee ni los guarda)
 - `salir`
 
 Las cargas e inicios requieren confirmación. El laminado automático de STL/3MF/OBJ aún no está implementado. Usa Cura o PrusaSlicer para generar G-code y coloca ese archivo en `print_files/`.

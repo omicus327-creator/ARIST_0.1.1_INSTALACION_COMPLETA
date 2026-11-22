@@ -16,7 +16,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $pyiArgs = @(
-    '--noconfirm', '--clean', '--onedir', '--noconsole', '--name', 'ARIST',
+    '--noconfirm', '--clean', '--onefile', '--noconsole', '--name', 'ARIST',
     '--icon', $icon,
     '--paths', $root,
     '--distpath', (Join-Path $root 'dist'),
@@ -39,7 +39,7 @@ if (Test-Path -LiteralPath $model) {
 $pyiArgs += (Join-Path $root 'arist_app.py')
 & $python -m PyInstaller @pyiArgs
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller no pudo compilar ARIST.' }
-$exe = Join-Path $root 'dist\ARIST\ARIST.exe'
+$exe = Join-Path $root 'dist\ARIST.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw 'La compilaciÃ³n terminÃ³ sin generar ARIST.exe.' }
 Write-Host "Listo: $exe"
 

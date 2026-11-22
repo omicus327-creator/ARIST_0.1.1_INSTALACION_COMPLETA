@@ -16,6 +16,20 @@ class AIClient:
         r.raise_for_status()
         return [m.get('name','') for m in r.json().get('models', [])]
 
+    def describe_image(self, image_base64: str) -> str:
+        if config.AI_PROVIDER == 'cloud':
+            raise RuntimeError('El reconocimiento por cámara usa Ollama local. La imagen no se envía a proveedores externos.')
+        response = self.session.post(config.OLLAMA_URL + '/api/chat', json={
+            'model': config.OLLAMA_VISION_MODEL,
+            'messages': [{'role': 'user', 'content': 'Identifica los objetos y describe brevemente la escena visible. Indica cuando algo no sea seguro.', 'images': [image_base64]}],
+            'stream': False,
+        }, timeout=config.OLLAMA_TIMEOUT)
+        response.raise_for_status()
+        answer = response.json().get('message', {}).get('content', '').strip()
+        if not answer:
+            raise RuntimeError('El modelo de visión no devolvió una descripción.')
+        return answer
+
     def chat(self, prompt: str) -> str:
         facts = self.store.load_facts()
         if facts:

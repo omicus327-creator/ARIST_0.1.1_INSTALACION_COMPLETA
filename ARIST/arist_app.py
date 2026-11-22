@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import base64
+import binascii
 import os
 import queue
 import shutil
@@ -14,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from arist_core import config
+from arist_core import computer_control
 from arist_core.ai import AIClient
 from arist_core.conversation_store import ConversationStore
 from arist_core.voice import Voice
@@ -27,6 +30,7 @@ overlay_events = queue.Queue()
 glow_flag = config.DATA_DIR / "neon-listening.flag"
 voice_active = False
 voice_lock = threading.Lock()
+desktop_webview = None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -88,6 +92,28 @@ class Handler(BaseHTTPRequestHandler):
                 store.save_ai_context(client.history)
             self.send_json({"ok": True})
             return
+        if path == "/api/vision":
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if size <= 0 or size > 7_000_000:
+                    raise ValueError("La imagen está vacía o supera el límite de 5 MB.")
+                payload = json.loads(self.rfile.read(size))
+                encoded = payload.get("image", "")
+                if isinstance(encoded, str) and encoded.startswith("data:"):
+                    encoded = encoded.split(",", 1)[-1]
+                image = base64.b64decode(encoded, validate=True)
+                if not image or len(image) > 5_000_000:
+                    raise ValueError("La imagen está vacía o supera el límite de 5 MB.")
+                with client_lock:
+                    answer = client.describe_image(base64.b64encode(image).decode("ascii"))
+                    store.log("user", "Analizó una imagen de la cámara (la imagen no se guardó).")
+                    store.log("assistant", answer)
+                self.send_json({"answer": answer})
+            except (ValueError, binascii.Error, json.JSONDecodeError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+            except Exception as exc:
+                self.send_json({"error": str(exc)}, 502)
+            return
         if path != "/api/chat":
             self.send_error(404); return
         try:
@@ -97,6 +123,13 @@ class Handler(BaseHTTPRequestHandler):
             prompt = payload.get("message", "").strip()
             if not prompt: raise ValueError("Escribe un mensaje para ARIST.")
             if len(prompt) > 20_000: raise ValueError("El mensaje supera el límite de 20,000 caracteres.")
+            desktop_action = computer_control.desktop_command(prompt)
+            if desktop_action is not None:
+                answer, open_url = desktop_action
+                if open_url:
+                    computer_control.open_url_in_browser(open_url)
+                self.send_json({"answer": answer})
+                return
             with client_lock:
                 store.log("user", prompt)
                 answer = client.chat(prompt)
@@ -137,6 +170,15 @@ def main():
         def process_voice(prompt):
             global voice_active
             try:
+                normalized = " ".join(prompt.lower().strip().split())
+                if normalized in {"hand mouse", "activa mouse de mano", "activa el mouse de mano"}:
+                    events.put({"type": "hand_mouse", "active": True})
+                    voice.say("Activando la cámara para el mouse de mano. Di oye Arist y luego apagar hand mouse para detenerlo.")
+                    return
+                if normalized in {"apagar hand mouse", "desactivar hand mouse", "detener mouse de mano"}:
+                    events.put({"type": "hand_mouse", "active": False})
+                    voice.say("Mouse de mano desactivado.")
+                    return
                 store.log("user", prompt)
                 with client_lock: answer = client.chat(prompt)
                 store.log("assistant", answer)
@@ -170,8 +212,10 @@ def main():
     threading.Thread(target=start_voice, name="ARIST-voice-setup", daemon=True).start()
     url = "http://127.0.0.1:8765"
     def open_app():
+        global desktop_webview
         try:
             import webview
+            desktop_webview = webview
             webview.create_window("ARIST — Tu espacio", url, width=1380, height=900,
                                   min_size=(980, 680), text_select=True)
             webview.start(gui="edgechromium", debug=False)

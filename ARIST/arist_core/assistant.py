@@ -79,6 +79,14 @@ class ARIST:
         return ans in {'si','sí','si confirmar','sí confirmar','confirmar','adelante'}
     def handle(self,cmd):
         c=cmd.strip(); low=c.lower()
+        try:
+            desktop_action = computer_control.handle_desktop_command(c)
+            if desktop_action is not None:
+                self.say(desktop_action)
+                return True
+        except Exception as e:
+            self.say(f'No pude completar la accion: {e}')
+            return True
         try: self.store.log('user',c)
         except OSError: pass
         if low in {'salir','terminar','cerrar arist'}: return False
@@ -168,4 +176,4 @@ class ARIST:
         except Exception as e: self.say(f'No pude completar la operación: {e}'); return True
     @staticmethod
     def help():
-        return '''COMANDOS ARIST\nPROGRAMACIÓN: programa <tarea>; corrige <error>; revisa archivo <ruta>; revisa proyecto; crea archivo <ruta> | <descripción>; comprueba sintaxis <archivo.py>; archivos proyecto.\nCONTROL LOCAL: abre archivo <ruta>; reproduce multimedia <ruta>; mueve cursor <x> <y>; clic; estado equipo (consulta memoria RAM y procesos activos bajo demanda).\nMEMORIA SIMULADA: memoria; leer memoria <dirección>; escribe memoria <dirección> <valor> (direcciones 0–1023; valores 0–255; se guarda en D:\\ARIST\\conversaciones).\nARCHIVOS: unidades; lista directorios; crea directorio <ruta>; elimina directorio <ruta>; cambia permisos <ruta> <r|w>. Las rutas quedan limitadas a la carpeta ARIST; solo se eliminan directorios vacíos. En Windows, r=solo lectura y w=escritura.\nIMPRESIÓN: lista archivos 3d; carga archivo <nombre.gcode>; inicia impresion <nombre.gcode>; estado impresora; historial.\nGENERAL: recuerda que <dato> (guarda un recuerdo para futuras conversaciones); ayuda; salir.\nLas conversaciones, recuerdos (recuerdos.json) y contexto del modelo se conservan en D:\\ARIST\\conversaciones.'''
+        return '''COMANDOS ARIST\nPROGRAMACIÓN: programa <tarea>; corrige <error>; revisa archivo <ruta>; revisa proyecto; crea archivo <ruta> | <descripción>; comprueba sintaxis <archivo.py>; archivos proyecto.\nCONTROL LOCAL: abre archivo <ruta>; reproduce multimedia <ruta>; mueve cursor <x> <y>; clic; estado equipo (consulta memoria RAM y procesos activos bajo demanda).\nMEMORIA SIMULADA: memoria; leer memoria <dirección>; escribe memoria <dirección> <valor> (direcciones 0–1023; valores 0–255; se guarda en D:\\ARIST\\conversaciones).\nARCHIVOS: unidades; lista directorios; crea directorio <ruta>; elimina directorio <ruta>; cambia permisos <ruta> <r|w>. Las rutas quedan limitadas a la carpeta ARIST; solo se eliminan directorios vacíos. En Windows, r=solo lectura y w=escritura.\nIMPRESIÓN: lista archivos 3d; carga archivo <nombre.gcode>; inicia impresion <nombre.gcode>; estado impresora; historial.\nGENERAL: recuerda que <dato>; abre aplicacion <nombre>; busca en internet <consulta> (abre el navegador sin leer ni guardar resultados); ayuda; salir.\nLas conversaciones, recuerdos (recuerdos.json) y contexto del modelo se conservan en D:\\ARIST\\conversaciones.'''
