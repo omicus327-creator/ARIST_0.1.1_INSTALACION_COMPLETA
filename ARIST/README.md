@@ -108,6 +108,8 @@ Modos:
 
 `--voz` escucha continuamente. `--voz-manual` espera Enter antes de cada instrucción.
 
+En el modo normal de texto también puedes escribir `escucha` para activar el micrófono en segundo plano y `basta` para detenerlo. Escribe `callate` para silenciar la lectura de respuestas y `dicta` para reactivarla.
+
 **Limitación importante:** el reconocimiento de las instrucciones usa Google Speech Recognition y requiere Internet. La síntesis de voz con `pyttsx3` es local. PyAudio puede fallar si no hay wheel compatible con tu versión de Python. Si ocurre en Python 3.13, prueba Python 3.11 o 3.12 y crea el entorno con esa versión; no hace falta desinstalar Python 3.13.
 
 Ejemplo con Python 3.12:
@@ -122,7 +124,7 @@ python -m pip install -r requirements-voice.txt
 
 ## 6. Palabra clave «ARIST»
 
-Ejecuta:
+Si está disponible el modelo incluido en `models/vosk-model-small-es-0.42`, ARIST lo usa automáticamente. Para instalar Vosk o descargar el modelo si falta, ejecuta:
 
 ```powershell
 .\DESCARGAR_MODELO_VOSK.ps1
@@ -136,7 +138,13 @@ Instala Vosk, descarga el modelo pequeño de español y configura la ruta en `.e
 
 Vosk detecta localmente la palabra clave. La transcripción de la orden posterior sigue usando Google Speech Recognition y requiere Internet. Por tanto, esta versión no tiene reconocimiento de órdenes completamente offline.
 
-## 7. Comprobar instalación
+## 7. Programar y aplicar cambios
+
+Puedes pedir una tarea con `programa <tarea>` o `corrige <problema>`, o preparar un cambio concreto con `modifica archivo <ruta> | <cambio>`. Para que ARIST proponga cambios en su propio código, usa `autoprograma <cambio>`. Después escribe `implementalo`.
+
+ARIST muestra los archivos que propone modificar y pide confirmación. La autoprogramación se limita a archivos Python dentro del proyecto; comprueba la sintaxis y ejecuta las pruebas existentes en una copia temporal antes de guardar. Los archivos existentes se respaldan en `backups`. No ejecuta comandos arbitrarios para realizar los cambios.
+
+## 8. Comprobar instalación
 
 ```powershell
 .\COMPROBAR_INSTALACION.ps1
@@ -144,7 +152,7 @@ Vosk detecta localmente la palabra clave. La transcripción de la orden posterio
 
 Comprueba dependencias, Ollama, modelos y ayuda de ARIST. Las dependencias de voz pueden aparecer como ausentes si no se instalaron.
 
-## 8. Configurar impresora 3D
+## 9. Configurar impresora 3D
 
 Edita `.env` con el Bloc de notas. No compartas este archivo: puede contener claves API.
 
@@ -166,48 +174,32 @@ ARIST_MOONRAKER_API_KEY=
 
 En esta versión los backends implementados son OctoPrint y Moonraker. No existe un protocolo universal para todas las impresoras. Otras marcas requieren adaptadores específicos y pruebas con su modelo y firmware.
 
-## 9. Carpetas y comandos
+## 10. Carpetas y comandos
 
 - `workspace/`: proyectos que ARIST puede leer y revisar.
 - `backups/`: copias previas al reemplazo de archivos.
 - `print_files/`: modelos 3D y G-code.
 - `data/arist.sqlite3`: historial local de trabajos.
 
-Comandos:
-- `ayuda`
-- `programa <descripción>`
-- `corrige <problema>`
-- `revisa archivo <ruta>`
-- `revisa proyecto`
-- `crea archivo <ruta> | <descripción>`
-- `comprueba sintaxis <archivo.py>`
-- `archivos proyecto`
-- `memoria` (memoria simulada, 1,024 posiciones)
-- `leer memoria <dirección>`
-- `escribe memoria <dirección> <valor>`
-- `unidades`
-- `lista directorios`
-- `crea directorio <ruta>`
-- `elimina directorio <ruta>` (solo elimina directorios vacíos y pide confirmación)
-- `cambia permisos <ruta> <r|w>` (Windows: solo lectura o escritura)
-- `abre archivo <ruta>` (documentos, imágenes y medios compatibles)
-- `reproduce multimedia <ruta>`
-- `mueve cursor <x> <y>` y `clic`
-- `estado equipo` (consulta puntual de RAM y procesos activos)
-- `lista archivos 3d`
-- `carga archivo <archivo.gcode>`
-- `inicia impresion <archivo.gcode>`
-- `estado impresora`
-- `historial`
-- `salir`
+Escribe `ayuda` para ver las palabras clave y variantes reconocidas. Entre ellas:
+
+- Búsqueda web: `ARIST, busca <consulta>` o `busca <consulta>` abre Google en el navegador; si escribes solo `ARIST, busca`, la siguiente instrucción será la consulta. ARIST no descarga ni lee los resultados o páginas.
+- Voz: `escucha`, `basta`, `callate`, `dicta`; también `--voz`, `--voz-manual` y `--activar-voz`.
+- Programación: `programa <tarea>`, `corrige <problema>`, `modifica archivo <ruta> | <cambio>`, `autoprograma <cambio>` y luego `implementalo`.
+- Archivos: `lee archivo <ruta>`, `lista carpeta <ruta>`, `crea archivo <ruta> | <descripción>`, `revisa archivo <ruta>`, `revisa proyecto` y `comprueba sintaxis <archivo.py>`.
+- Memoria: `memoria`, `leer memoria <dirección>`, `escribe memoria <dirección> <valor>`.
+- Control local: `abre archivo <ruta>`, `reproduce multimedia <ruta>`, `mueve cursor <x> <y>`, `clic` y `estado equipo`.
+- Impresión: `lista archivos 3d`, `carga archivo <archivo.gcode>`, `inicia impresion <archivo.gcode>`, `estado impresora` e `historial`.
+- Sistema de archivos: `unidades`, `lista directorios`, `crea directorio <ruta>`, `elimina directorio <ruta>` y `cambia permisos <ruta> <r|w>`.
+- Finalizar: `salir`.
 
 Las cargas e inicios requieren confirmación. El laminado automático de STL/3MF/OBJ aún no está implementado. Usa Cura o PrusaSlicer para generar G-code y coloca ese archivo en `print_files/`.
 
-ARIST guarda las conversaciones, el contexto del modelo y la memoria simulada en `D:\ARIST\conversaciones`. El historial de conversación queda en `conversaciones.jsonl`; el contexto que se restaura al iniciar está en `contexto_ia.json`, y las 1,024 posiciones de memoria en `memoria.json`.
+ARIST guarda las conversaciones, el contexto del modelo y la memoria simulada en la carpeta `conversaciones` dentro del proyecto. El historial de conversación queda en `conversaciones.jsonl`; el contexto que se restaura al iniciar está en `contexto_ia.json`, y las 1,024 posiciones de memoria en `memoria.json`.
 
-## 10. Limitaciones conocidas
+## 11. Limitaciones conocidas
 
-- El ZIP no contiene Ollama, el modelo Llama ni el modelo Vosk: se instalan/descargan por separado.
+- El ZIP no contiene Ollama ni el modelo Llama; se instalan/descargan por separado. El modelo pequeño de Vosk está incluido en esta distribución.
 - El reconocimiento de instrucciones por voz necesita Internet.
 - No se ha validado la compatibilidad con todas las impresoras.
 - Laminado automático todavía no está implementado.
@@ -215,7 +207,7 @@ ARIST guarda las conversaciones, el contexto del modelo y la memoria simulada en
 - La revisión sintáctica no garantiza que un programa funcione.
 - Las pruebas físicas deben realizarse en el equipo y con el hardware correspondiente.
 
-## 11. Seguridad
+## 12. Seguridad
 
 - Revisa el código generado antes de ejecutarlo.
 - No compartas `.env` ni claves API.

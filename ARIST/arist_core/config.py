@@ -5,12 +5,13 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / '.env')
-MEMORY_DIR = Path(os.getenv('ARIST_MEMORY_DIR', r'D:\ARIST\conversaciones')).expanduser().resolve()
-MEMORY_DIR.mkdir(parents=True, exist_ok=True)
 
 def env_path(name: str, default: Path) -> Path:
     value = os.getenv(name, '').strip()
     return Path(value if value else default).expanduser().resolve()
+
+MEMORY_DIR = env_path('ARIST_MEMORY_DIR', ROOT / 'conversaciones')
+MEMORY_DIR.mkdir(parents=True, exist_ok=True)
 
 APP_NAME = 'ARIST'
 DATA_DIR = env_path('ARIST_DATA_DIR', ROOT / 'data')
@@ -26,7 +27,11 @@ CLOUD_MODEL = os.getenv('ARIST_CLOUD_MODEL', '')
 CLOUD_API_KEY = os.getenv('ARIST_CLOUD_API_KEY', '')
 VOICE_LANGUAGE = os.getenv('ARIST_VOICE_LANGUAGE', 'es-MX')
 WAKE_WORD = os.getenv('ARIST_WAKE_WORD', 'arist')
-VOSK_MODEL_PATH = os.getenv('ARIST_VOSK_MODEL_PATH', '')
+VOSK_MODEL_PATH = os.getenv('ARIST_VOSK_MODEL_PATH', '').strip()
+if not VOSK_MODEL_PATH:
+    bundled_vosk_model = ROOT / 'models' / 'vosk-model-small-es-0.42'
+    if bundled_vosk_model.is_dir():
+        VOSK_MODEL_PATH = str(bundled_vosk_model)
 PRINTER_BACKEND = os.getenv('ARIST_PRINTER_BACKEND', 'none').lower()
 OCTOPRINT_URL = os.getenv('ARIST_OCTOPRINT_URL', '').rstrip('/')
 OCTOPRINT_API_KEY = os.getenv('ARIST_OCTOPRINT_API_KEY', '')

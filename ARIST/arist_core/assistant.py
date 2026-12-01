@@ -1,10 +1,18 @@
 from __future__ import annotations
+import ast
+import json
+import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
 from pathlib import Path
 from . import config
 from . import computer_control
 from .ai import AIClient
-from .coding import ProjectTools
+from .coding import ALLOWED_TEXT, MAX_EDIT_SOURCE_CHARS, ProjectTools
 from .database import Registry, digest_file
 from . import file_manager
 from .conversation_store import ConversationStore
@@ -19,6 +27,9 @@ class ARIST:
         self.voice=voice or Voice(); self.store=ConversationStore(config.MEMORY_DIR)
         self.ai=AIClient(self.store); self.tools=ProjectTools(); self.registry=Registry()
         self.printer=build_printer(config); self.active_job=None; self.memory=Memoria(1024,self.store)
+        self.pending_task=None; self.pending_self_programming=False
+        self.pending_search=False
+        self._command_lock=threading.RLock()
     def say(self,s):
         try: self.store.log('assistant',str(s))
         except OSError: pass
@@ -77,13 +88,202 @@ class ARIST:
         try: ans=self.voice.listen(timeout=8,limit=6).lower()
         except Exception: ans=input('Confirmación (sí/no): ').strip().lower()
         return ans in {'si','sí','si confirmar','sí confirmar','confirmar','adelante'}
+    @staticmethod
+    def parse_json_response(text):
+        fence=re.search(r'```(?:json)?\s*\n(.*?)```',text,re.I|re.S)
+        candidate=fence.group(1).strip() if fence else text.strip()
+        try:
+            value=json.loads(candidate)
+        except json.JSONDecodeError:
+            start=candidate.find('{'); end=candidate.rfind('}')
+            if start<0 or end<=start: raise ValueError('La IA no devolvió un plan JSON válido.')
+            value=json.loads(candidate[start:end+1])
+        if not isinstance(value,dict) or not isinstance(value.get('operations'),list):
+            raise ValueError('El plan no contiene una lista de operaciones.')
+        return value
+    def implementation_prompt(self):
+        chunks=[]
+        for rel in self.tools.scan():
+            try:
+                p,src=self.tools.read(rel,max_chars=5000)
+                chunks.append(f'\n### {rel}\n{src}')
+            except (OSError,ValueError):
+                continue
+            if sum(map(len,chunks))>18000: break
+        mentioned_paths=re.findall(r'(?:[A-Za-z]:[\\/][^\s,;"\'|]+|(?:\.{0,2}[\\/])?[^\s,;"\'|]+\.[A-Za-z0-9]+)',self.pending_task)
+        for raw in dict.fromkeys(mentioned_paths):
+            if raw in {'.','..'}: continue
+            try:
+                p,src=self.tools.read_unrestricted(raw,max_chars=None)
+            except (OSError,ValueError):
+                continue
+            if len(src)>MAX_EDIT_SOURCE_CHARS:
+                raise ValueError(f'El archivo {p} supera el límite de {MAX_EDIT_SOURCE_CHARS} caracteres para una modificación segura.')
+            chunks.append(f'\n### Archivo indicado: {p}\n{src}')
+        return ('Convierte la solicitud en un plan JSON de modificaciones. Devuelve exclusivamente '
+                '{"summary":"resumen","operations":[{"path":"ruta absoluta o relativa","content":"contenido completo final"}]}. '
+                'Usa el contenido completo para cada archivo modificado; no ejecutes código ni comandos. '
+                'Limita los cambios a lo necesario.\nSolicitud:\n'+self.pending_task+
+                '\n\nArchivos disponibles:\n'+''.join(chunks))
+    def self_implementation_prompt(self):
+        excluded={'.git','.venv','venv','__pycache__','node_modules','backups','data','models','print_files','workspace','conversaciones'}
+        chunks=[]
+        for path in sorted(config.ROOT.rglob('*.py')):
+            relative=path.relative_to(config.ROOT)
+            if any(part.lower() in excluded for part in relative.parts):
+                continue
+            try:
+                source=path.read_text(encoding='utf-8',errors='replace')[:12000]
+            except OSError:
+                continue
+            chunks.append(f'\n### {relative.as_posix()}\n{source}')
+            if sum(map(len,chunks))>=30000: break
+        return ('Prepara un plan JSON para modificar únicamente el código Python de ARIST. '
+                'Devuelve exclusivamente {"summary":"resumen","operations":[{"path":"ruta relativa a la raíz del proyecto","content":"contenido completo final"}]}. '
+                'No añadas comandos ni ejecutes acciones. Mantén intactas las partes no relacionadas.\n'
+                'Solicitud:\n'+str(self.pending_task)+'\n\nCódigo fuente actual:\n'+''.join(chunks))
+    @staticmethod
+    def resolve_self_path(raw):
+        path=Path(str(raw).strip().strip('"')).expanduser()
+        if not path.is_absolute(): path=config.ROOT/path
+        path=path.resolve()
+        try:
+            relative=path.relative_to(config.ROOT.resolve())
+        except ValueError as exc:
+            raise ValueError('La autoprogramación solo puede modificar archivos dentro del proyecto ARIST.') from exc
+        excluded={'.git','.venv','venv','__pycache__','node_modules','backups','data','models','print_files','workspace','conversaciones'}
+        if any(part.lower() in excluded for part in relative.parts):
+            raise ValueError('Esta carpeta está excluida de la autoprogramación.')
+        if path.suffix.lower() not in {'.py','.pyw'}:
+            raise ValueError('La autoprogramación solo puede cambiar archivos Python.')
+        return path
+    def validate_self_changes(self,prepared):
+        for path,content in prepared:
+            ast.parse(content,filename=str(path))
+        ignored={'.git','.venv','venv','__pycache__','node_modules','backups','data','models','print_files','workspace','conversaciones'}
+        def ignore_generated(_directory,names):
+            return {name for name in names if name.lower() in ignored or name.lower()=='.env' or name.lower().startswith('.env.')}
+        with tempfile.TemporaryDirectory(prefix='arist-preflight-') as temporary:
+            stage=Path(temporary)/'project'
+            shutil.copytree(config.ROOT,stage,ignore=ignore_generated)
+            for path,content in prepared:
+                relative=path.relative_to(config.ROOT.resolve())
+                if 'tests' in {part.lower() for part in relative.parts}:
+                    continue
+                staged_path=stage/relative
+                staged_path.parent.mkdir(parents=True,exist_ok=True)
+                staged_path.write_text(content,encoding='utf-8')
+            test_dir=stage/'tests'
+            if test_dir.is_dir() and any(test_dir.glob('test_*.py')):
+                environment=os.environ.copy()
+                for name in tuple(environment):
+                    if name.startswith('ARIST_'):
+                        environment.pop(name)
+                for name,folder in (
+                    ('ARIST_MEMORY_DIR','preflight_memory'),
+                    ('ARIST_DATA_DIR','preflight_data'),
+                    ('ARIST_WORKSPACE','preflight_workspace'),
+                    ('ARIST_BACKUP_DIR','preflight_backups'),
+                    ('ARIST_PRINT_FILES_DIR','preflight_print_files'),
+                ):
+                    environment[name]=str(stage/folder)
+                environment['ARIST_AI_PROVIDER']='ollama'
+                environment['ARIST_OLLAMA_URL']='http://127.0.0.1:1'
+                environment['PYTHONPATH']=str(stage)
+                result=subprocess.run(
+                    [sys.executable,'-m','pytest','-q',str(test_dir)],
+                    cwd=stage,capture_output=True,text=True,timeout=120,env=environment
+                )
+                if result.returncode:
+                    details=(result.stdout+'\n'+result.stderr).strip()
+                    raise RuntimeError('La validación previa falló; no se guardaron cambios.\n'+details[-6000:])
+                return f'Sintaxis Python correcta; pruebas existentes aprobadas.\n{result.stdout.strip()}'
+        return 'Sintaxis Python correcta; no hay pruebas existentes para ejecutar.'
+    def implement_pending(self):
+        if not self.pending_task: raise ValueError('Primero indica qué quieres que ARIST programe o modifique.')
+        prompt=self.self_implementation_prompt() if self.pending_self_programming else self.implementation_prompt()
+        plan=self.parse_json_response(self.ai.chat(prompt))
+        operations=plan['operations']
+        if not operations: raise ValueError('El plan no contiene cambios.')
+        if len(operations)>20: raise ValueError('El plan contiene demasiadas operaciones; máximo 20.')
+        prepared=[]
+        seen=set()
+        for operation in operations:
+            if not isinstance(operation,dict) or operation.get('path') is None or not isinstance(operation.get('content'),str):
+                raise ValueError('El plan contiene una operación inválida.')
+            path=self.resolve_self_path(operation['path']) if self.pending_self_programming else self.tools.resolve_unrestricted(str(operation['path']))
+            if path.suffix.lower() not in ALLOWED_TEXT:
+                raise ValueError(f'Extensión no habilitada: {path}')
+            if path in seen: raise ValueError(f'El plan repite el archivo: {path}')
+            seen.add(path)
+            prepared.append((path,operation['content']))
+        names='\n'.join(f'- {path}' for path,_ in prepared)
+        preflight=self.pending_self_programming
+        confirmation=f'Voy a modificar estos archivos:\n{names}\n{plan.get("summary","")}'
+        if preflight:
+            confirmation+='\nPrimero validaré sintaxis y ejecutaré las pruebas existentes en una copia temporal. Solo guardaré si pasan.'
+        if not self.confirm(confirmation+'\n¿Autorizas los cambios?'):
+            self.say('Implementación cancelada.')
+            return
+        if preflight: self.say(self.validate_self_changes(prepared))
+        saved=[]
+        for path,content in prepared:
+            saved.append(self.tools.write_unrestricted_with_backup(str(path),content))
+        self.say('Cambios implementados:\n'+'\n'.join(str(path) for path in saved))
+        self.pending_task=None; self.pending_self_programming=False
+    def search_google(self,query):
+        computer_control.search_google(query)
+        self.say(f'Abrí los resultados de Google para: {query}. No abrí ni leí las páginas.')
     def handle(self,cmd):
+        with self._command_lock:
+            return self._handle(cmd)
+    def _handle(self,cmd):
         c=cmd.strip(); low=c.lower()
         try: self.store.log('user',c)
         except OSError: pass
-        if low in {'salir','terminar','cerrar arist'}: return False
+        if low in {'salir','terminar','cerrar arist'}:
+            self.voice.stop_listening()
+            return False
         try:
+            if low=='escucha':
+                if self.voice.is_listening:
+                    self.say('El micrófono ya está escuchando.')
+                else:
+                    self.say('Activando el micrófono. Puedes escribir mientras escucha; escribe "basta" para detenerlo.')
+                    self.voice.start_listening(self.handle)
+                return True
+            if low=='basta':
+                if self.voice.stop_listening(): self.say('Micrófono desactivado.')
+                else: self.say('El micrófono no estaba activado por el comando escucha.')
+                return True
+            if low in {'callate','cállate'}:
+                self.voice.set_speech_enabled(False)
+                self.say('De acuerdo. Dejo de hablar en voz alta.')
+                return True
+            if low=='dicta':
+                self.voice.set_speech_enabled(True)
+                self.say('De acuerdo. Volveré a leer mis respuestas en voz alta.')
+                return True
+            if low in {'cancelar busqueda','cancelar búsqueda'}:
+                self.pending_search=False
+                self.say('Búsqueda cancelada.')
+                return True
+            search_match=re.match(r'^(?:arist\s*[,;:]?\s*)?busca(?:\s+(.+))?$',c,re.I)
+            if search_match:
+                query=(search_match.group(1) or '').strip()
+                query=re.sub(r'^en google\s+','',query,flags=re.I)
+                if query:
+                    self.pending_search=False
+                    self.search_google(query)
+                else:
+                    self.pending_search=True
+                    self.say('¿Qué quieres buscar en Google? Escribe o di la consulta; di "cancelar búsqueda" para cancelar.')
+                return True
             if low in {'ayuda','comandos'}: self.say(self.help()); return True
+            if self.pending_search:
+                self.pending_search=False
+                self.search_google(c)
+                return True
             if low in {'estado equipo','monitorea equipo','estado computadora'}:
                 self.say(computer_control.system_snapshot()); return True
             if low in {'clic','haz clic','clic raton','clic ratón'}:
@@ -99,7 +299,7 @@ class ARIST:
             if m:
                 path=computer_control.play_media(m.group(1)); self.say(f'Abrí el reproductor para {path}.'); return True
             if low in {'memoria','ayuda memoria'}:
-                self.say('Memoria simulada persistente de 1024 posiciones; cada valor admite 0–255. Usa: leer memoria <dirección> o escribe memoria <dirección> <valor>. Los datos e historial se guardan en D:\\ARIST\\conversaciones.'); return True
+                self.say(f'Memoria simulada persistente de 1024 posiciones; cada valor admite 0–255. Usa: leer memoria <dirección> o escribe memoria <dirección> <valor>. Los datos e historial se guardan en {config.MEMORY_DIR}.'); return True
             m=re.match(r'^(?:leer|lee) memoria\s+(\d+)$',c,re.I)
             if m:
                 address=int(m.group(1)); value=self.memory.leer(address); self.say(f'Memoria[{address}] = {value}'); return True
@@ -136,6 +336,30 @@ class ARIST:
                 p,src=self.tools.read(m.group(1)); self.say(self.ai.chat(f'Analiza este archivo {p.name}. Señala errores, riesgos y mejoras; no apliques cambios.\n\n{src}')); return True
             m=re.match(r'^comprueba sintaxis\s+(.+)$',c,re.I)
             if m: self.say(self.tools.check_python(m.group(1))); return True
+            m=re.match(r'^lee archivo\s+(.+)$',c,re.I)
+            if m:
+                p,src=self.tools.read_unrestricted(m.group(1)); self.say(f'{p}\n\n{src}'); return True
+            m=re.match(r'^lista carpeta\s+(.+)$',c,re.I)
+            if m:
+                p,items=self.tools.list_directory(m.group(1)); self.say(str(p)+'\n'+'\n'.join(items)); return True
+            m=re.match(r'^modifica archivo\s+([^|]+)\|\s*(.+)$',c,re.I)
+            if m:
+                target=m.group(1).strip(); task=m.group(2).strip()
+                p,src=self.tools.read_unrestricted(target,max_chars=None)
+                if len(src)>MAX_EDIT_SOURCE_CHARS:
+                    raise ValueError(f'El archivo supera el límite de {MAX_EDIT_SOURCE_CHARS} caracteres para una modificación segura.')
+                self.pending_task=f'Modifica el archivo {p}: {task}\n\nContenido actual:\n{src}'
+                self.pending_self_programming=False
+                self.say('Solicitud preparada. Di "implementalo" para generar los cambios, revisar el plan y confirmar antes de guardar.')
+                return True
+            if low in {'implementalo','implémentalo','implementa'}:
+                self.implement_pending(); return True
+            m=re.match(r'^autoprograma\s+(.+)$',c,re.I)
+            if m:
+                self.pending_task=m.group(1).strip()
+                self.pending_self_programming=True
+                self.say('Solicitud de autoprogramación preparada. Di "implementalo" para generar los cambios, validarlos y pedir confirmación.')
+                return True
             if low in {'archivos proyecto','lista proyecto'}: self.say('\n'.join(self.tools.scan()) or 'Workspace vacío.'); return True
             if low == 'revisa proyecto':
                 files=self.tools.scan(); chunks=[]
@@ -157,9 +381,47 @@ class ARIST:
                 else: self.say('No se guardaron cambios.')
                 return True
             if low.startswith('programa ') or low.startswith('corrige ') or low.startswith('explica ') or low.startswith('analiza '):
-                self.say(self.ai.chat(c)); return True
+                if low.startswith(('programa ','corrige ')):
+                    self.pending_task=c; self.pending_self_programming=False
+                answer=self.ai.chat(c)
+                if low.startswith(('programa ','corrige ')):
+                    answer+='\n\nSolicitud preparada. Di "implementalo" para generar y confirmar los cambios.'
+                self.say(answer); return True
             self.say(self.ai.chat(c)); return True
         except Exception as e: self.say(f'No pude completar la operación: {e}'); return True
     @staticmethod
     def help():
-        return '''COMANDOS ARIST\nPROGRAMACIÓN: programa <tarea>; corrige <error>; revisa archivo <ruta>; revisa proyecto; crea archivo <ruta> | <descripción>; comprueba sintaxis <archivo.py>; archivos proyecto.\nCONTROL LOCAL: abre archivo <ruta>; reproduce multimedia <ruta>; mueve cursor <x> <y>; clic; estado equipo (consulta memoria RAM y procesos activos bajo demanda).\nMEMORIA SIMULADA: memoria; leer memoria <dirección>; escribe memoria <dirección> <valor> (direcciones 0–1023; valores 0–255; se guarda en D:\\ARIST\\conversaciones).\nARCHIVOS: unidades; lista directorios; crea directorio <ruta>; elimina directorio <ruta>; cambia permisos <ruta> <r|w>. Las rutas quedan limitadas a la carpeta ARIST; solo se eliminan directorios vacíos. En Windows, r=solo lectura y w=escritura.\nIMPRESIÓN: lista archivos 3d; carga archivo <nombre.gcode>; inicia impresion <nombre.gcode>; estado impresora; historial.\nGENERAL: ayuda; salir.\nLas conversaciones y el contexto del modelo se conservan en D:\\ARIST\\conversaciones.'''
+        return f'''COMANDOS ARIST
+VOZ:
+- escucha activa el micrófono en segundo plano mientras puedes escribir; basta lo detiene.
+- callate | cállate silencia las respuestas habladas; dicta las reactiva.
+- Modos de inicio: --voz, --voz-manual, --activar-voz; selecciona el micrófono con --microfono <índice>.
+BÚSQUEDA:
+- Ejemplo: arist, busca clima en Madrid. También puedes decir arist, busca y enviar la consulta en el siguiente mensaje.
+- busca <consulta>: abre solo los resultados de Google en el navegador; ARIST no descarga ni lee el contenido de las páginas.
+- cancelar busqueda | cancelar búsqueda cancela una búsqueda pendiente.
+PROGRAMACIÓN:
+- programa <tarea> | corrige <problema>: consulta y prepara una solicitud; después implementalo.
+- modifica archivo <ruta> | <cambio>: prepara cambios para un archivo existente; después implementalo para revisar el plan y confirmar antes de guardar.
+- autoprograma <cambio>: propone cambios al código Python de ARIST; después implementalo para validar y confirmar antes de guardar.
+- implementalo | implémentalo | implementa: revisa el plan y aplica los cambios solo después de tu confirmación.
+- explica <tema> | analiza <tema>; revisa archivo <ruta> | analiza archivo <ruta>; revisa proyecto.
+- crea archivo <ruta> | <descripción>; comprueba sintaxis <archivo.py>; archivos proyecto | lista proyecto.
+ARCHIVOS:
+- lee archivo <ruta>; lista carpeta <ruta>; abre archivo | abrir archivo <ruta>.
+- reproduce multimedia | reproducir multimedia | reproduce archivo | reproducir archivo <ruta>.
+- unidades | lista unidades; lista directorios | directorios; crea directorio <ruta>.
+- elimina directorio <ruta>; cambia permisos <ruta> <r|w|modo numérico>.
+CONTROL LOCAL:
+- mueve cursor | mueve raton | mueve ratón <x> <y>; clic | haz clic | clic raton | clic ratón.
+- estado equipo | monitorea equipo | estado computadora.
+MEMORIA SIMULADA:
+- memoria | ayuda memoria; leer memoria | lee memoria <dirección>; escribe memoria | escribir memoria <dirección> <valor>.
+- Direcciones: 0–1023; valores: 0–255. Datos e historial en {config.MEMORY_DIR}.
+IMPRESIÓN:
+- lista archivos 3d | lista archivos | lista gcode | archivos para imprimir.
+- carga archivo | sube archivo | envia archivo <nombre.gcode>; inicia impresion | comienza impresion <nombre.gcode>.
+- estado impresora | estado de impresion | estado de impresión; historial | enviados | archivos enviados.
+GENERAL: ayuda | comandos; salir | terminar | cerrar arist.
+La implementación solicita confirmación y crea copias de seguridad. La autoprogramación solo modifica Python dentro del proyecto y valida sintaxis y pruebas en una copia temporal antes de guardar.
+Las conversaciones y el contexto del modelo se conservan en {config.MEMORY_DIR}.'''

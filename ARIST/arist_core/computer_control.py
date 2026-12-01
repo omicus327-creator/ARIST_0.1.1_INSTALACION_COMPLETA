@@ -4,7 +4,9 @@ import csv
 import ctypes
 import os
 import subprocess
+import webbrowser
 from pathlib import Path
+from urllib.parse import urlencode
 
 
 OPENABLE_EXTENSIONS = {
@@ -17,6 +19,7 @@ MEDIA_EXTENSIONS = {
     ".mp3", ".wav", ".m4a", ".flac", ".ogg", ".wma", ".mp4", ".mkv",
     ".avi", ".mov", ".webm", ".wmv",
 }
+MAX_GOOGLE_QUERY_LENGTH = 500
 
 
 def _existing_file(raw_path: str) -> Path:
@@ -40,6 +43,18 @@ def play_media(raw_path: str) -> Path:
         raise ValueError("El archivo no tiene un formato de audio o video compatible.")
     os.startfile(str(path))
     return path
+
+
+def search_google(query: str) -> str:
+    query = query.strip()
+    if not query:
+        raise ValueError("Escribe qué quieres buscar en Google.")
+    if len(query) > MAX_GOOGLE_QUERY_LENGTH:
+        raise ValueError(f"La búsqueda no puede superar {MAX_GOOGLE_QUERY_LENGTH} caracteres.")
+    url = "https://www.google.com/search?" + urlencode({"q": query})
+    if not webbrowser.open(url, new=2):
+        raise RuntimeError("No pude abrir Google en el navegador predeterminado.")
+    return url
 
 
 def move_pointer(x: int, y: int) -> tuple[int, int]:
