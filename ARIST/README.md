@@ -1,6 +1,6 @@
 # ARIST 0.1.1
 
-Asistente modular para Windows enfocado en programación, revisión de proyectos, voz y gestión de impresión 3D.
+Asistente modular para Windows enfocado en programación, revisión de proyectos, voz, modelado paramétrico y gestión de impresión 3D.
 
 > Base inicial: las comprobaciones de sintaxis no equivalen a pruebas con impresoras físicas, micrófonos ni modelos locales.
 
@@ -184,6 +184,9 @@ En esta versión los backends implementados son OctoPrint y Moonraker. No existe
 Escribe `ayuda` para ver las palabras clave y variantes reconocidas. Entre ellas:
 
 - Búsqueda web: `ARIST, busca <consulta>` o `busca <consulta>` abre Google en el navegador; si escribes solo `ARIST, busca`, la siguiente instrucción será la consulta. ARIST no descarga ni lee los resultados o páginas.
+- Modelado 3D: `ARIST, MODELA <descripción>` genera un diseño paramétrico en `print_files/`; también puedes decir `ARIST, MODELA` y describirlo en el siguiente mensaje. En modo palabra clave, di primero `ARIST` y después `MODELA`. `cancelar modelado` cancela una solicitud pendiente.
+- Los modelos iniciales usan geometría paramétrica (cubos, cilindros, esferas y operaciones booleanas) con medidas en milímetros. ARIST guarda el diseño editable `.scad` y pide confirmación; si OpenSCAD está instalado o se configura `ARIST_OPENSCAD_PATH` en `.env`, también exporta un `.stl`.
+- Para exportar STL, instala OpenSCAD y configura `ARIST_OPENSCAD_PATH` con la ruta completa a `openscad.exe` en `.env`; por ejemplo, `C:\Program Files\OpenSCAD\openscad.exe`.
 - Voz: `escucha`, `basta`, `callate`, `dicta`; también `--voz`, `--voz-manual` y `--activar-voz`.
 - Programación: `programa <tarea>`, `corrige <problema>`, `modifica archivo <ruta> | <cambio>`, `autoprograma <cambio>` y luego `implementalo`.
 - Archivos: `lee archivo <ruta>`, `lista carpeta <ruta>`, `crea archivo <ruta> | <descripción>`, `revisa archivo <ruta>`, `revisa proyecto` y `comprueba sintaxis <archivo.py>`.
@@ -193,7 +196,7 @@ Escribe `ayuda` para ver las palabras clave y variantes reconocidas. Entre ellas
 - Sistema de archivos: `unidades`, `lista directorios`, `crea directorio <ruta>`, `elimina directorio <ruta>` y `cambia permisos <ruta> <r|w>`.
 - Finalizar: `salir`.
 
-Las cargas e inicios requieren confirmación. El laminado automático de STL/3MF/OBJ aún no está implementado. Usa Cura o PrusaSlicer para generar G-code y coloca ese archivo en `print_files/`.
+La generación del modelo no inicia ni envía una impresión. Revisa las dimensiones y el STL antes de usar Cura o PrusaSlicer para laminarlo. El laminado automático de STL/3MF/OBJ aún no está implementado; coloca el G-code resultante en `print_files/`. Las cargas e inicios requieren confirmación.
 
 ARIST guarda las conversaciones, el contexto del modelo y la memoria simulada en la carpeta `conversaciones` dentro del proyecto. El historial de conversación queda en `conversaciones.jsonl`; el contexto que se restaura al iniciar está en `contexto_ia.json`, y las 1,024 posiciones de memoria en `memoria.json`.
 
@@ -201,6 +204,7 @@ ARIST guarda las conversaciones, el contexto del modelo y la memoria simulada en
 
 - El ZIP no contiene Ollama ni el modelo Llama; se instalan/descargan por separado. El modelo pequeño de Vosk está incluido en esta distribución.
 - El reconocimiento de instrucciones por voz necesita Internet.
+- El modelado es paramétrico y se limita a primitivas y operaciones booleanas; para exportar STL hace falta OpenSCAD. Las formas orgánicas o artísticas no están cubiertas por esta primera versión.
 - No se ha validado la compatibilidad con todas las impresoras.
 - Laminado automático todavía no está implementado.
 - El seguimiento automático de trabajos es limitado.
@@ -209,7 +213,7 @@ ARIST guarda las conversaciones, el contexto del modelo y la memoria simulada en
 
 ## 12. Seguridad
 
-- Revisa el código generado antes de ejecutarlo.
+- Revisa los modelos, sus medidas, el material y el G-code antes de imprimir.
 - No compartas `.env` ni claves API.
 - Mantén OctoPrint/Moonraker en red privada; usa VPN o acceso seguro para conexiones remotas.
 - Comprueba impresora, material, temperaturas, cama y G-code antes de iniciar una impresión.
