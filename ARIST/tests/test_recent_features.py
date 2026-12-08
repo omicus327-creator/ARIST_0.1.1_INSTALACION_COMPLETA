@@ -1,10 +1,11 @@
+import json
 import os
 import threading
 from pathlib import Path
 
 from arist_core.assistant import ARIST
 from arist_core.ai import SYSTEM_PROMPT
-from arist_core import computer_control, config
+from arist_core import computer_control, config, modeling
 from arist_core.coding import ProjectTools
 from arist_core.voice import Voice
 
@@ -20,6 +21,7 @@ class FakeVoice:
         self.is_listening = False
         self.callback = None
         self.messages = []
+        self.context = ''
 
     def say(self, text):
         self.messages.append(text)
@@ -36,6 +38,9 @@ class FakeVoice:
         was_listening = self.is_listening
         self.is_listening = False
         return was_listening
+
+    def audio_context(self):
+        return self.context
 
 
 class FakeAI:
@@ -57,6 +62,7 @@ def make_app(tmp_path):
     app.pending_task = None
     app.pending_self_programming = False
     app.pending_search = False
+    app.pending_model = False
     app._command_lock = threading.RLock()
     return app
 
@@ -76,6 +82,30 @@ def test_voice_commands_control_background_listening(tmp_path):
     assert app.voice.speech_enabled is False
     app.handle('dicta')
     assert app.voice.speech_enabled is True
+
+    app.handle('estado auditivo')
+    assert app.voice.messages[-1] == 'Esta entrada de voz no informa el nivel auditivo ambiental.'
+
+
+def test_recent_sound_estimates_are_included_in_ai_context(tmp_path):
+    app = make_app(tmp_path)
+    app.voice.context = 'Contexto acústico local estimado: perro (82%).'
+
+    app.handle('¿qué está pasando?')
+
+    assert app.ai.prompts == [
+        '¿qué está pasando?\n\nContexto acústico local estimado: perro (82%).'
+    ]
+
+
+def test_offline_voice_updates_auditory_level():
+    voice = Voice()
+    zeroes = b'\x00\x00' * 4000
+    loud = (b'\xff\x7f' * 4000)
+    voice._update_volume(zeroes)
+    assert voice.latest_volume_level == 'silencio'
+    voice._update_volume(loud)
+    assert voice.latest_volume_level in {'alto', 'moderado'}
 
 
 def test_implementalo_requires_confirmation_before_saving(tmp_path):
@@ -135,6 +165,7 @@ def test_help_lists_reintroduced_commands():
 
     commands = (
         'escucha', 'basta', 'callate', 'cállate', 'dicta', '--voz', '--voz-manual',
+        '--escucha-local', '--escucha-auditiva', 'estado auditivo', 'qué escuchas',
         'arist, busca', 'busca <consulta>', 'cancelar busqueda', 'cancelar búsqueda',
         '--activar-voz', '--microfono', 'programa', 'corrige', 'modifica archivo',
         'autoprograma', 'implementalo', 'implémentalo', 'implementa', 'explica',
@@ -151,13 +182,81 @@ def test_help_lists_reintroduced_commands():
         'archivos para imprimir', 'historial', 'enviados', 'archivos enviados',
         'estado impresora', 'estado de impresion', 'estado de impresión',
         'carga archivo', 'sube archivo', 'envia archivo', 'inicia impresion',
-        'comienza impresion', 'ayuda', 'comandos', 'salir', 'terminar', 'cerrar arist',
+        'comienza impresion', 'ARIST, MODELA', 'cancelar modelado',
+        'ayuda', 'comandos', 'salir', 'terminar', 'cerrar arist',
     )
     for command in commands:
         assert command in help_text
     assert 'arist, busca clima en Madrid' in help_text
     assert 'no descarga ni lee el contenido de las páginas' in help_text
     assert 'confirmar antes de guardar' in help_text
+    assert 'OpenSCAD' in help_text
+
+
+def test_modela_command_generates_scad_from_followup_description(monkeypatch, tmp_path):
+    app = make_app(tmp_path)
+    output_dir = tmp_path / 'print_files'
+    monkeypatch.setattr(config, 'PRINT_FILES_DIR', output_dir)
+    monkeypatch.setattr(modeling, 'find_openscad', lambda: None)
+    app.ai.response = json.dumps({
+        'name': 'Base de prueba',
+        'geometry': {
+            'type': 'difference',
+            'children': [
+                {'type': 'cube', 'size': [40, 30, 5], 'center': True},
+                {
+                    'type': 'cylinder', 'height': 7, 'radius': 2,
+                    'center': True, 'translate': [0, 0, 0],
+                },
+            ],
+        },
+    })
+    app.confirm = lambda prompt: True
+
+    app.handle('ARIST, MODELA')
+    assert app.pending_model is True
+    app.handle('una base rectangular con un agujero central')
+
+    saved = output_dir / 'base_de_prueba.scad'
+    assert saved.is_file()
+    assert 'difference()' in saved.read_text(encoding='utf-8')
+    assert 'cylinder(h=7,r=2,center=true);' in saved.read_text(encoding='utf-8')
+    assert app.pending_model is False
+    assert 'No se exportó STL' in app.voice.messages[-1]
+    assert 'una base rectangular con un agujero central' in app.ai.prompts[-1]
+
+
+def test_modeling_rejects_unapproved_geometry_fields():
+    response = json.dumps({
+        'name': 'unsafe',
+        'geometry': {'type': 'cube', 'size': [10, 10, 10], 'include': 'other.scad'},
+    })
+
+    try:
+        modeling.parse_model_spec(response)
+    except ValueError as exc:
+        assert 'campos no permitidos' in str(exc)
+    else:
+        raise AssertionError('Se aceptó un campo de geometría no permitido.')
+
+
+def test_modela_is_accepted_after_voice_wake_word():
+    app = make_app(Path('.'))
+
+    app.handle('MODELA')
+
+    assert app.pending_model is True
+    assert '¿Qué modelo 3D quieres crear?' in app.voice.messages[-1]
+
+
+def test_modeling_cancels_pending_request():
+    app = make_app(Path('.'))
+    app.pending_model = True
+
+    app.handle('cancelar modelado')
+
+    assert app.pending_model is False
+    assert app.voice.messages[-1] == 'Modelado cancelado.'
 
 
 def test_ai_prompt_treats_voice_input_as_transcribed_text():

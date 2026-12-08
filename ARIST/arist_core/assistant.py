@@ -17,18 +17,19 @@ from .database import Registry, digest_file
 from . import file_manager
 from .conversation_store import ConversationStore
 from .memory import Memoria
+from . import modeling
 from .printers import build_printer
 from .voice import Voice
 
 GCODE={'.gcode','.gco','.gc'}
-MODEL3D={'.stl','.3mf','.obj'}
+MODEL3D={'.stl','.3mf','.obj','.scad'}
 class ARIST:
     def __init__(self,voice=None):
         self.voice=voice or Voice(); self.store=ConversationStore(config.MEMORY_DIR)
         self.ai=AIClient(self.store); self.tools=ProjectTools(); self.registry=Registry()
         self.printer=build_printer(config); self.active_job=None; self.memory=Memoria(1024,self.store)
         self.pending_task=None; self.pending_self_programming=False
-        self.pending_search=False
+        self.pending_search=False; self.pending_model=False
         self._command_lock=threading.RLock()
     def say(self,s):
         try: self.store.log('assistant',str(s))
@@ -57,8 +58,35 @@ class ARIST:
         p=(raw if raw.is_absolute() else config.PRINT_FILES_DIR/raw).resolve()
         try: p.relative_to(config.PRINT_FILES_DIR)
         except ValueError: raise ValueError('El archivo debe estar dentro de la carpeta print_files.')
-        if not p.is_file() or p.suffix.lower() not in GCODE|MODEL3D: raise ValueError('No encontré un archivo STL, 3MF, OBJ o G-code válido.')
+        if not p.is_file() or p.suffix.lower() not in GCODE|MODEL3D: raise ValueError('No encontré un archivo SCAD, STL, 3MF, OBJ o G-code válido.')
         return p
+    def model_3d(self,description):
+        spec=modeling.parse_model_spec(self.ai.chat(modeling.modeling_prompt(description)))
+        scad_source=modeling.compile_scad(spec)
+        config.PRINT_FILES_DIR.mkdir(parents=True,exist_ok=True)
+        scad_path=config.PRINT_FILES_DIR/(spec['filename']+'.scad')
+        stl_path=config.PRINT_FILES_DIR/(spec['filename']+'.stl')
+        can_export_stl=modeling.find_openscad() is not None
+        targets=[scad_path]+([stl_path] if can_export_stl else [])
+        existing=[path.name for path in targets if path.exists()]
+        prompt='Voy a generar el modelo paramétrico '+scad_path.name
+        if existing: prompt+=' y reemplazar: '+', '.join(existing)
+        if can_export_stl: prompt+=' y exportar '+stl_path.name
+        prompt+='. ¿Autorizas guardar el modelo?'
+        if not self.confirm(prompt):
+            self.say('Modelado cancelado; no se guardaron archivos.')
+            return
+        stl_data=modeling.export_stl(scad_source)
+        scad_path.write_text(scad_source,encoding='utf-8')
+        if stl_data is not None:
+            stl_path.write_bytes(stl_data)
+            self.say(f'Modelo generado: {scad_path} y {stl_path}. Revisa las medidas y el laminado antes de imprimir.')
+        else:
+            self.say(
+                f'Modelo paramétrico generado: {scad_path}. '
+                'No se exportó STL porque OpenSCAD no está instalado o no está configurado. '
+                'Instálalo o configura ARIST_OPENSCAD_PATH para exportarlo.'
+            )
     def slice_file(self,path):
         if path.suffix.lower() in GCODE: return path
         raise RuntimeError('Este archivo 3D necesita laminado. Configura CuraEngine o PrusaSlicer en ARIST_SLICER y ARIST_SLICER_PATH. El perfil de impresión debe configurarse para tu impresora antes de laminar.')
@@ -272,20 +300,42 @@ class ARIST:
                 self.voice.set_speech_enabled(True)
                 self.say('De acuerdo. Volveré a leer mis respuestas en voz alta.')
                 return True
+            if low in {'estado auditivo','nivel auditivo','qué escuchas','que escuchas','qué sonidos escuchas','que sonidos escuchas'}:
+                if hasattr(self.voice,'auditory_status'):
+                    self.say(self.voice.auditory_status())
+                else:
+                    self.say('Esta entrada de voz no informa el nivel auditivo ambiental.')
+                return True
             if low in {'cancelar busqueda','cancelar búsqueda'}:
                 self.pending_search=False
                 self.say('Búsqueda cancelada.')
+                return True
+            if low in {'cancelar modelado','cancelar modelo','cancelar modelado 3d'}:
+                self.pending_model=False
+                self.say('Modelado cancelado.')
                 return True
             search_match=re.match(r'^(?:arist\s*[,;:]?\s*)?busca(?:\s+(.+))?$',c,re.I)
             if search_match:
                 query=(search_match.group(1) or '').strip()
                 query=re.sub(r'^en google\s+','',query,flags=re.I)
                 if query:
-                    self.pending_search=False
+                    self.pending_search=False; self.pending_model=False
                     self.search_google(query)
                 else:
+                    self.pending_model=False
                     self.pending_search=True
                     self.say('¿Qué quieres buscar en Google? Escribe o di la consulta; di "cancelar búsqueda" para cancelar.')
+                return True
+            model_match=re.match(r'^(?:arist\s*[,;:]?\s*)?modela(?:\s+(.+))?$',c,re.I)
+            if model_match:
+                description=(model_match.group(1) or '').strip()
+                self.pending_search=False
+                if description:
+                    self.pending_model=False
+                    self.model_3d(description)
+                else:
+                    self.pending_model=True
+                    self.say('¿Qué modelo 3D quieres crear? Escribe o di la descripción; di "cancelar modelado" para cancelar.')
                 return True
             if low in {'ayuda','comandos'}: self.say(self.help()); return True
             m=re.match(r'^(?:recuerda que|recuerda|guarda que)\s+(.+)$',c,re.I)
@@ -297,6 +347,10 @@ class ARIST:
             if self.pending_search:
                 self.pending_search=False
                 self.search_google(c)
+                return True
+            if self.pending_model:
+                self.pending_model=False
+                self.model_3d(c)
                 return True
             if low in {'estado equipo','monitorea equipo','estado computadora'}:
                 self.say(computer_control.system_snapshot()); return True
@@ -397,11 +451,13 @@ class ARIST:
             if low.startswith('programa ') or low.startswith('corrige ') or low.startswith('explica ') or low.startswith('analiza '):
                 if low.startswith(('programa ','corrige ')):
                     self.pending_task=c; self.pending_self_programming=False
-                answer=self.ai.chat(c)
+                audio_context=self.voice.audio_context() if hasattr(self.voice,'audio_context') else ''
+                answer=self.ai.chat(f'{c}\n\n{audio_context}' if audio_context else c)
                 if low.startswith(('programa ','corrige ')):
                     answer+='\n\nSolicitud preparada. Di "implementalo" para generar y confirmar los cambios.'
                 self.say(answer); return True
-            self.say(self.ai.chat(c)); return True
+            audio_context=self.voice.audio_context() if hasattr(self.voice,'audio_context') else ''
+            self.say(self.ai.chat(f'{c}\n\n{audio_context}' if audio_context else c)); return True
         except Exception as e: self.say(f'No pude completar la operación: {e}'); return True
     @staticmethod
     def help():
@@ -409,11 +465,16 @@ class ARIST:
 VOZ:
 - escucha activa el micrófono en segundo plano con Vosk local; basta lo detiene.
 - callate | cállate silencia las respuestas habladas; dicta las reactiva.
-- Modos de inicio: --voz, --voz-manual, --activar-voz; selecciona el micrófono con --microfono <índice>.
+- estado auditivo | nivel auditivo | qué escuchas informa el nivel y, en modo auditivo, los sonidos probables.
+- Modos de inicio: --voz, --voz-manual, --activar-voz, --escucha-local, --escucha-auditiva; selecciona el micrófono con --microfono <índice>.
 BÚSQUEDA:
 - Ejemplo: arist, busca clima en Madrid. También puedes decir arist, busca y enviar la consulta en el siguiente mensaje.
 - busca <consulta>: abre solo los resultados de Google en el navegador; ARIST no descarga ni lee el contenido de las páginas.
 - cancelar busqueda | cancelar búsqueda cancela una búsqueda pendiente.
+MODELADO 3D:
+- ARIST, MODELA <descripción>: crea un modelo paramétrico OpenSCAD (.scad); si OpenSCAD está instalado o configurado, también exporta STL.
+- También puedes decir solo ARIST, MODELA y enviar la descripción en el siguiente mensaje. En modo palabra clave, di ARIST y después MODELA.
+- cancelar modelado cancela una solicitud pendiente. El modelo no se envía ni se imprime automáticamente.
 PROGRAMACIÓN:
 - programa <tarea> | corrige <problema>: consulta y prepara una solicitud; después implementalo.
 - modifica archivo <ruta> | <cambio>: prepara cambios para un archivo existente; después implementalo para revisar el plan y confirmar antes de guardar.

@@ -51,6 +51,8 @@ MOONRAKER_API_KEY = os.getenv("ARIST_MOONRAKER_API_KEY", "")
 PRINT_FILES_DIR = env_path("ARIST_PRINT_FILES_DIR", ROOT / "print_files")
 SLICER = os.getenv("ARIST_SLICER", "none").lower()
 SLICER_PATH = os.getenv("ARIST_SLICER_PATH", "")
+AUDIO_EVENT_MODEL_DIR = env_path("ARIST_AUDIO_EVENT_MODEL_DIR", ROOT / "models" / "audio-events")
+OPENSCAD_PATH = os.getenv("ARIST_OPENSCAD_PATH", "").strip()
 
 for folder in (DATA_DIR, WORKSPACE, BACKUP_DIR, PRINT_FILES_DIR):
     folder.mkdir(parents=True, exist_ok=True)

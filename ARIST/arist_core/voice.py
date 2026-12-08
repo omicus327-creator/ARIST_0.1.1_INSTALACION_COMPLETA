@@ -1,6 +1,10 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
+import array
+from concurrent.futures import ThreadPoolExecutor
 import json
+import math
+import sys
 import threading
 import time
 
@@ -14,6 +18,11 @@ class Voice:
         self._background_thread: threading.Thread | None = None
         self.tts = None
         self.speech_enabled = True
+        self.latest_volume_db = -96.0
+        self.latest_volume_level = "sin datos"
+        self.latest_audio_events = []
+        self.latest_audio_events_at = 0.0
+        self.audio_event_detection_enabled = False
         try:
             import pyttsx3
 
@@ -95,6 +104,89 @@ class Voice:
             if stream:
                 stream.stop_stream()
                 stream.close()
+            pa.terminate()
+
+    def _update_volume(self, data):
+        samples = array.array("h")
+        samples.frombytes(data)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        if not samples:
+            return
+        rms = math.sqrt(sum(value * value for value in samples) / len(samples))
+        self.latest_volume_db = 20 * math.log10(rms / 32768.0) if rms else -96.0
+        self.latest_volume_level = "silencio" if rms < 100 else "bajo" if rms < 500 else "moderado" if rms < 1500 else "alto"
+
+    def auditory_status(self):
+        if self.latest_volume_level == "sin datos" and not self.latest_audio_events:
+            return "Todavía no hay datos de nivel auditivo."
+        status = f"Nivel sonoro {self.latest_volume_level} ({self.latest_volume_db:.1f} dBFS aproximados)"
+        if self.latest_audio_events and time.time() - self.latest_audio_events_at <= 20:
+            events = ", ".join(f"{label} ({confidence:.0%})" for label, confidence in self.latest_audio_events)
+            return f"{status}. El modelo estima estos sonidos recientes: {events}. Son predicciones, no certezas."
+        if self.audio_event_detection_enabled:
+            return f"{status}. Todavía no hay una clasificación reciente de sonidos."
+        return f"{status}. Solo se mide el nivel: la detección de sonidos ambientales no está activada."
+
+    def audio_context(self):
+        if not self.latest_audio_events or time.time() - self.latest_audio_events_at > 20:
+            return ""
+        events = ", ".join(f"{label} ({confidence:.0%})" for label, confidence in self.latest_audio_events)
+        return f"Contexto acústico local estimado en la ventana reciente: {events}. Son predicciones probabilísticas, no hechos confirmados."
+
+    def listen_offline_loop(self, callback, model_path="", wake_word="", event_classifier=None):
+        try:
+            import pyaudio
+            from vosk import KaldiRecognizer, Model
+        except Exception as exc:
+            raise RuntimeError("Instala vosk y PyAudio: pip install -r requirements-wakeword.txt") from exc
+        if not model_path:
+            raise RuntimeError("Configura ARIST_VOSK_MODEL_PATH con la carpeta del modelo español Vosk.")
+        model = Model(model_path)
+        pa = pyaudio.PyAudio()
+        options = dict(format=pyaudio.paInt16, channels=1, rate=16000, input=True, frames_per_buffer=4000)
+        if self.microphone is not None:
+            options["input_device_index"] = self.microphone
+        stream = pa.open(**options)
+        recognizer = KaldiRecognizer(model, 16000)
+        executor = ThreadPoolExecutor(max_workers=1) if event_classifier else None
+        future = None
+        audio_window = bytearray()
+        window_bytes = 163840 * 2
+        self.audio_event_detection_enabled = event_classifier is not None
+        stream.start_stream()
+        try:
+            while True:
+                data = stream.read(4000, exception_on_overflow=False)
+                self._update_volume(data)
+                if executor:
+                    audio_window.extend(data)
+                    if future is not None and future.done():
+                        try:
+                            self.latest_audio_events = future.result()
+                            self.latest_audio_events_at = time.time()
+                        except Exception as exc:
+                            self.say(f"Error al clasificar el audio ambiental: {exc}")
+                            self.audio_event_detection_enabled = False
+                            executor.shutdown(wait=False)
+                            executor = None
+                        future = None
+                    if executor and future is None and len(audio_window) >= window_bytes:
+                        chunk = bytes(audio_window[:window_bytes])
+                        del audio_window[:window_bytes]
+                        future = executor.submit(event_classifier.classify_pcm, chunk)
+                if recognizer.AcceptWaveform(data):
+                    text = json.loads(recognizer.Result()).get("text", "").strip().lower()
+                    if text and (not wake_word or wake_word.lower() in text):
+                        if wake_word:
+                            text = text.split(wake_word.lower(), 1)[-1].strip()
+                        if text:
+                            callback(text)
+        finally:
+            if executor:
+                executor.shutdown(wait=False)
+            stream.stop_stream()
+            stream.close()
             pa.terminate()
 
     def start_listening(self, callback, on_error=None):

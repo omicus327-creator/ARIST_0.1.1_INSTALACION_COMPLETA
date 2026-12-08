@@ -1,4 +1,4 @@
-# ARIST 0.1.1
+﻿# ARIST 0.1.1
 
 Asistente modular para Windows enfocado en programación, revisión de proyectos, voz y gestión de impresión 3D.
 
@@ -116,6 +116,14 @@ Modos:
 
 `--voz` escucha continuamente. `--voz-manual` espera Enter antes de cada instrucción.
 
+Para transcribir continuamente con Vosk sin enviar audio a servicios externos:
+
+```powershell
+.\.venv\Scripts\python.exe arist.py --escucha-local
+```
+
+`estado auditivo` informa el nivel aproximado del sonido. Para clasificar sonidos ambientales en el equipo, instala el modelo opcional con `DESCARGAR_MODELO_AUDITIVO.ps1` y ejecuta `arist.py --escucha-auditiva`. Las etiquetas son predicciones, no hechos confirmados.
+
 En el modo normal de texto también puedes escribir `escucha` para activar el micrófono en segundo plano y `basta` para detenerlo. Escribe `callate` para silenciar la lectura de respuestas y `dicta` para reactivarla.
 
 El reconocimiento de voz y la síntesis con `pyttsx3` funcionan localmente; el audio no se envía a Google. PyAudio puede fallar si no hay wheel compatible con tu versión de Python. Si ocurre en Python 3.13, prueba Python 3.11 o 3.12 y crea el entorno con esa versión; no hace falta desinstalar Python 3.13.
@@ -202,6 +210,7 @@ Escribe `ayuda` para ver los comandos reconocidos. Incluyen:
 - Control local: `abre aplicacion <nombre>`, `mueve cursor`, `clic` y `estado equipo`.
 - Sistema de archivos: `unidades`, `lista directorios`, `crea directorio`, `elimina directorio` y `cambia permisos`.
 - Impresión: `lista archivos 3d`, `carga archivo`, `inicia impresion`, `estado impresora` e `historial`.
+- Modelado 3D: `ARIST, MODELA <descripción>` crea geometría paramétrica editable `.scad`; si OpenSCAD está instalado o configurado en `ARIST_OPENSCAD_PATH`, también exporta `.stl`. El guardado pide confirmación y no inicia impresiones.
 - `salir` cierra ARIST.
 Las cargas e inicios requieren confirmación. El laminado automático de STL/3MF/OBJ aún no está implementado. Usa Cura o PrusaSlicer para generar G-code y coloca ese archivo en `print_files/`.
 
