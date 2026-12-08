@@ -21,6 +21,7 @@ class FakeVoice:
         self.is_listening = False
         self.callback = None
         self.messages = []
+        self.context = ''
 
     def say(self, text):
         self.messages.append(text)
@@ -37,6 +38,9 @@ class FakeVoice:
         was_listening = self.is_listening
         self.is_listening = False
         return was_listening
+
+    def audio_context(self):
+        return self.context
 
 
 class FakeAI:
@@ -78,6 +82,30 @@ def test_voice_commands_control_background_listening(tmp_path):
     assert app.voice.speech_enabled is False
     app.handle('dicta')
     assert app.voice.speech_enabled is True
+
+    app.handle('estado auditivo')
+    assert app.voice.messages[-1] == 'Esta entrada de voz no informa el nivel auditivo ambiental.'
+
+
+def test_recent_sound_estimates_are_included_in_ai_context(tmp_path):
+    app = make_app(tmp_path)
+    app.voice.context = 'Contexto acústico local estimado: perro (82%).'
+
+    app.handle('¿qué está pasando?')
+
+    assert app.ai.prompts == [
+        '¿qué está pasando?\n\nContexto acústico local estimado: perro (82%).'
+    ]
+
+
+def test_offline_voice_updates_auditory_level():
+    voice = Voice()
+    zeroes = b'\x00\x00' * 4000
+    loud = (b'\xff\x7f' * 4000)
+    voice._update_volume(zeroes)
+    assert voice.latest_volume_level == 'silencio'
+    voice._update_volume(loud)
+    assert voice.latest_volume_level in {'alto', 'moderado'}
 
 
 def test_implementalo_requires_confirmation_before_saving(tmp_path):
@@ -137,6 +165,7 @@ def test_help_lists_reintroduced_commands():
 
     commands = (
         'escucha', 'basta', 'callate', 'cállate', 'dicta', '--voz', '--voz-manual',
+        '--escucha-local', '--escucha-auditiva', 'estado auditivo', 'qué escuchas',
         'arist, busca', 'busca <consulta>', 'cancelar busqueda', 'cancelar búsqueda',
         '--activar-voz', '--microfono', 'programa', 'corrige', 'modifica archivo',
         'autoprograma', 'implementalo', 'implémentalo', 'implementa', 'explica',

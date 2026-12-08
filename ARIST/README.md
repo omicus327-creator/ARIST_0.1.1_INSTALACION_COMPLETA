@@ -108,6 +108,23 @@ Modos:
 
 `--voz` escucha continuamente. `--voz-manual` espera Enter antes de cada instrucción.
 
+Para una transcripción continua completamente local con Vosk:
+
+```powershell
+.\.venv\Scripts\python.exe arist.py --escucha-local
+```
+
+Este modo convierte el habla en texto localmente y permite consultar el nivel aproximado del sonido con `estado auditivo`. No identifica tipos de sonido (como puertas, perros o alarmas) ni ubica fuentes sin un modelo adicional especializado.
+
+Para que ARIST también clasifique sonidos ambientales localmente (por ejemplo, habla, música, animales, alarmas o lluvia), instala el modelo acústico una vez:
+
+```powershell
+.\DESCARGAR_MODELO_AUDITIVO.ps1
+.\.venv\Scripts\python.exe arist.py --escucha-auditiva
+```
+
+El clasificador AST entrenado con AudioSet procesa ventanas de aproximadamente 10 segundos y devuelve etiquetas probables con confianza. Vosk sigue transcribiendo el habla; las etiquetas recientes se incluyen como contexto al conversar y `qué escuchas` informa las estimaciones. El modelo ocupa aproximadamente 90 MB; la primera descarga requiere Internet, pero el análisis posterior es local. Las etiquetas pueden equivocarse: no reconoce la ubicación ni identidad de la fuente, y no sustituye alarmas, sistemas de seguridad ni evaluación humana. `--escucha-local` conserva la transcripción sin clasificación acústica.
+
 En el modo normal de texto también puedes escribir `escucha` para activar el micrófono en segundo plano y `basta` para detenerlo. Escribe `callate` para silenciar la lectura de respuestas y `dicta` para reactivarla.
 
 **Limitación importante:** el reconocimiento de las instrucciones usa Google Speech Recognition y requiere Internet. La síntesis de voz con `pyttsx3` es local. PyAudio puede fallar si no hay wheel compatible con tu versión de Python. Si ocurre en Python 3.13, prueba Python 3.11 o 3.12 y crea el entorno con esa versión; no hace falta desinstalar Python 3.13.
@@ -204,6 +221,7 @@ ARIST guarda las conversaciones, el contexto del modelo y la memoria simulada en
 
 - El ZIP no contiene Ollama ni el modelo Llama; se instalan/descargan por separado. El modelo pequeño de Vosk está incluido en esta distribución.
 - El reconocimiento de instrucciones por voz necesita Internet.
+- La clasificación de sonidos ambientales requiere instalar el modelo opcional con `DESCARGAR_MODELO_AUDITIVO.ps1`; sus predicciones no son infalibles.
 - El modelado es paramétrico y se limita a primitivas y operaciones booleanas; para exportar STL hace falta OpenSCAD. Las formas orgánicas o artísticas no están cubiertas por esta primera versión.
 - No se ha validado la compatibilidad con todas las impresoras.
 - Laminado automático todavía no está implementado.

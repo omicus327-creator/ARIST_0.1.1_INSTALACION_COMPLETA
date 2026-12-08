@@ -32,6 +32,7 @@ if not VOSK_MODEL_PATH:
     bundled_vosk_model = ROOT / 'models' / 'vosk-model-small-es-0.42'
     if bundled_vosk_model.is_dir():
         VOSK_MODEL_PATH = str(bundled_vosk_model)
+AUDIO_EVENT_MODEL_DIR = env_path('ARIST_AUDIO_EVENT_MODEL_DIR', ROOT / 'models' / 'audio-events')
 PRINTER_BACKEND = os.getenv('ARIST_PRINTER_BACKEND', 'none').lower()
 OCTOPRINT_URL = os.getenv('ARIST_OCTOPRINT_URL', '').rstrip('/')
 OCTOPRINT_API_KEY = os.getenv('ARIST_OCTOPRINT_API_KEY', '')

@@ -292,6 +292,12 @@ class ARIST:
                 self.voice.set_speech_enabled(True)
                 self.say('De acuerdo. Volveré a leer mis respuestas en voz alta.')
                 return True
+            if low in {'estado auditivo','nivel auditivo','qué escuchas','que escuchas','qué sonidos escuchas','que sonidos escuchas'}:
+                if hasattr(self.voice,'auditory_status'):
+                    self.say(self.voice.auditory_status())
+                else:
+                    self.say('Esta entrada de voz no informa el nivel auditivo ambiental.')
+                return True
             if low in {'cancelar busqueda','cancelar búsqueda'}:
                 self.pending_search=False
                 self.say('Búsqueda cancelada.')
@@ -431,11 +437,13 @@ class ARIST:
             if low.startswith('programa ') or low.startswith('corrige ') or low.startswith('explica ') or low.startswith('analiza '):
                 if low.startswith(('programa ','corrige ')):
                     self.pending_task=c; self.pending_self_programming=False
-                answer=self.ai.chat(c)
+                audio_context=self.voice.audio_context() if hasattr(self.voice,'audio_context') else ''
+                answer=self.ai.chat(f'{c}\n\n{audio_context}' if audio_context else c)
                 if low.startswith(('programa ','corrige ')):
                     answer+='\n\nSolicitud preparada. Di "implementalo" para generar y confirmar los cambios.'
                 self.say(answer); return True
-            self.say(self.ai.chat(c)); return True
+            audio_context=self.voice.audio_context() if hasattr(self.voice,'audio_context') else ''
+            self.say(self.ai.chat(f'{c}\n\n{audio_context}' if audio_context else c)); return True
         except Exception as e: self.say(f'No pude completar la operación: {e}'); return True
     @staticmethod
     def help():
@@ -443,7 +451,8 @@ class ARIST:
 VOZ:
 - escucha activa el micrófono en segundo plano mientras puedes escribir; basta lo detiene.
 - callate | cállate silencia las respuestas habladas; dicta las reactiva.
-- Modos de inicio: --voz, --voz-manual, --activar-voz; selecciona el micrófono con --microfono <índice>.
+- estado auditivo | nivel auditivo | qué escuchas informa el nivel y, en modo auditivo, los sonidos probables.
+- Modos de inicio: --voz, --voz-manual, --activar-voz, --escucha-local, --escucha-auditiva; selecciona el micrófono con --microfono <índice>.
 BÚSQUEDA:
 - Ejemplo: arist, busca clima en Madrid. También puedes decir arist, busca y enviar la consulta en el siguiente mensaje.
 - busca <consulta>: abre solo los resultados de Google en el navegador; ARIST no descarga ni lee el contenido de las páginas.
