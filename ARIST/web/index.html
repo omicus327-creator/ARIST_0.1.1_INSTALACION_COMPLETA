@@ -28,13 +28,14 @@
         </div>
         <div class="messages" id="messages" aria-live="polite"></div>
       </section>
-      <footer class="composer-wrap"><form class="composer glass-inner" id="chatForm"><textarea id="messageInput" rows="1" placeholder="Escribe lo que tienes en mente…" aria-label="Mensaje para ARIST"></textarea><div class="composer-bottom"><div class="composer-hint"><span class="sparkle">✳</span><span id="voiceHint">ARIST puede cometer errores. Verifica la información importante.</span></div><button class="send-button" id="sendButton" type="submit" aria-label="Enviar mensaje"><span>↑</span></button></div></form><div class="footer-note">Hecho para crear, descubrir y avanzar <span>✳</span></div></footer>
+      <footer class="composer-wrap"><form class="composer glass-inner" id="chatForm"><textarea id="messageInput" rows="1" placeholder="Escribe lo que tienes en mente…" aria-label="Mensaje para ARIST"></textarea><div class="composer-bottom"><div class="composer-hint"><span class="sparkle">✳</span><span id="voiceHint">ARIST puede cometer errores. Verifica la información importante.</span></div><div class="composer-actions"><select class="mic-device-select" id="microphoneDevice" aria-label="Elegir micrófono" title="Elegir micrófono"><option>Cargando micrófonos…</option></select><button class="mic-button" id="micToggle" type="button" aria-label="Iniciar dictado" aria-pressed="false" title="Iniciar dictado"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5m-4 0h8"></path></svg></button><button class="send-button" id="sendButton" type="submit" aria-label="Enviar mensaje"><span>↑</span></button></div></div></form><div class="footer-note">Hecho para crear, descubrir y avanzar <span>✳</span></div></footer>
     </main>
   </div>
   <style>.camera-panel{position:fixed;z-index:20;right:28px;top:28px;width:min(360px,calc(100vw - 32px));padding:14px;border:1px solid #aaa0ff55;border-radius:16px;background:#101322;box-shadow:0 18px 60px #0009}.camera-panel[hidden]{display:none}.camera-panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.camera-panel video{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:#05060a;transform:scaleX(-1)}.camera-panel p{font-size:12px;color:#c4c7d7}</style>
   <section class="camera-panel" id="handMousePanel" hidden aria-live="polite">
     <header><strong>Reconocimiento visual</strong><button class="icon-button" id="closeHandMouse" aria-label="Apagar cámara">×</button></header>
     <video id="handMouseVideo" autoplay muted playsinline></video>
+    <select id="cameraDevice" class="camera-device-select" aria-label="Seleccionar cámara" hidden></select>
     <p id="handMouseStatus">Solicitando acceso a la cámara…</p>
     <p id="cameraPrivacy" class="camera-private">La imagen se analiza en este equipo y no se guarda.</p>
     <div class="camera-actions"><button class="new-chat" id="analyzeCamera" disabled>Analizar lo que veo</button><button class="new-chat" id="stopHandMouse">Apagar cámara</button></div>

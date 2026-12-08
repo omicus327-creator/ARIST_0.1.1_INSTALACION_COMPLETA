@@ -37,11 +37,11 @@ if (Test-Path -LiteralPath $model) {
     $pyiArgs += @('--add-data', "${model};models\vosk-model-small-es-0.42")
 }
 $pyiArgs += (Join-Path $root 'arist_app.py')
-$runtimeData = Join-Path $root 'dist\ARIST\data\conversaciones'
+$runtimeData = Join-Path $root 'dist\ARIST\data'
 $preserveHome = $null
 if (Test-Path -LiteralPath $runtimeData) {
     $preserveHome = Join-Path ([System.IO.Path]::GetTempPath()) ("ARIST-data-" + [guid]::NewGuid().ToString('N'))
-    $preservedData = Join-Path $preserveHome 'conversaciones'
+    $preservedData = Join-Path $preserveHome 'data'
     New-Item -ItemType Directory -Path $preserveHome | Out-Null
     Copy-Item -LiteralPath $runtimeData -Destination $preservedData -Recurse
 }

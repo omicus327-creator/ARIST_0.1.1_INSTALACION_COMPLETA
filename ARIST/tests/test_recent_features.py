@@ -250,36 +250,38 @@ def test_voice_speech_toggle_disables_tts():
 
 
 def test_voice_background_listener_can_start_and_stop():
-    stopped = []
     heard = []
-
-    class FakeRecognizer:
-        def listen_in_background(self, microphone, callback, phrase_time_limit):
-            self.callback = callback
-            self.microphone = microphone
-            self.phrase_time_limit = phrase_time_limit
-            return lambda wait_for_stop: stopped.append(wait_for_stop)
-
-        def recognize_google(self, audio, language):
-            return audio
-
-    class FakeSpeechRecognition:
-        class Microphone:
-            def __init__(self, device_index):
-                self.device_index = device_index
+    heard_event = threading.Event()
+    stopped_event = threading.Event()
 
     voice = Voice.__new__(Voice)
-    voice.microphone = 2
-    voice.sr = FakeSpeechRecognition
-    voice.rec = FakeRecognizer()
+    voice._background_lock = threading.Lock()
     voice._background_stop = None
+    voice.say = lambda _: None
+    background_event = None
 
-    assert voice.start_listening(heard.append) is True
+    def fake_listen(timeout, limit, stop_event=None):
+        nonlocal background_event
+        if not heard:
+            background_event = voice._background_stop
+            return 'transcribed words'
+        if background_event is None or not background_event.wait(2):
+            raise TimeoutError
+        stopped_event.set()
+        raise TimeoutError
+
+    def on_heard(text):
+        heard.append(text)
+        heard_event.set()
+
+    voice.listen = fake_listen
+
+    assert voice.start_listening(on_heard) is True
+    assert heard_event.wait(2)
     assert voice.is_listening
-    assert voice.start_listening(heard.append) is False
-    voice.rec.callback(voice.rec, 'transcribed words')
-    assert heard == ['transcribed words']
+    assert voice.start_listening(on_heard) is False
     assert voice.stop_listening() is True
-    assert stopped == [False]
+    assert stopped_event.wait(2)
+    assert heard == ['transcribed words']
     assert not voice.is_listening
     assert voice.stop_listening() is False
