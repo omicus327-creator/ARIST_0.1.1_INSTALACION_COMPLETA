@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 
 
@@ -8,9 +9,13 @@ class Voice:
     def __init__(self, microphone=None):
         self.microphone = microphone
         self._vosk_model = None
+        self._background_stop: threading.Event | None = None
+        self._background_lock = threading.Lock()
         self.tts = None
+        self.speech_enabled = True
         try:
             import pyttsx3
+
             self.tts = pyttsx3.init()
             self.tts.setProperty("rate", 175)
         except Exception:
@@ -18,36 +23,54 @@ class Voice:
 
     def say(self, text):
         print("ARIST:", text)
-        if self.tts:
+        if self.tts and self.speech_enabled:
             try:
                 self.tts.say(text)
                 self.tts.runAndWait()
             except Exception:
                 self.tts = None
 
-    def listen(self, timeout=8, limit=20):
-        """Transcribe localmente con Vosk; el audio no se envía a servicios externos."""
-        try:
-            import pyaudio
-            from vosk import KaldiRecognizer, Model
-        except Exception as exc:
-            raise RuntimeError("Instala la voz local con: pip install -r requirements-wakeword.txt") from exc
+    def set_speech_enabled(self, enabled):
+        self.speech_enabled = bool(enabled)
+
+    @property
+    def is_listening(self):
+        with self._background_lock:
+            return self._background_stop is not None and not self._background_stop.is_set()
+
+    def _get_vosk_model(self):
+        from vosk import Model
         from . import config
 
         if not config.VOSK_MODEL_PATH:
             raise RuntimeError("Configura ARIST_VOSK_MODEL_PATH para el reconocimiento local.")
         if self._vosk_model is None:
             self._vosk_model = Model(config.VOSK_MODEL_PATH)
+        return self._vosk_model
 
+    def listen(self, timeout=8, limit=20):
+        """Transcribe localmente con Vosk; el audio no se envía a servicios externos."""
+        try:
+            import pyaudio
+            from vosk import KaldiRecognizer
+        except Exception as exc:
+            raise RuntimeError("Instala la voz local con: pip install -r requirements-wakeword.txt") from exc
+
+        model = self._get_vosk_model()
         pa = pyaudio.PyAudio()
         stream = None
         try:
-            options = {"format": pyaudio.paInt16, "channels": 1, "rate": 16000,
-                       "input": True, "frames_per_buffer": 4000}
+            options = {
+                "format": pyaudio.paInt16,
+                "channels": 1,
+                "rate": 16000,
+                "input": True,
+                "frames_per_buffer": 4000,
+            }
             if self.microphone is not None:
                 options["input_device_index"] = self.microphone
             stream = pa.open(**options)
-            recognizer = KaldiRecognizer(self._vosk_model, 16000)
+            recognizer = KaldiRecognizer(model, 16000)
             started = time.monotonic()
             heard_speech = False
             while True:
@@ -71,20 +94,66 @@ class Voice:
                 stream.close()
             pa.terminate()
 
-    def wake_loop(self, callback, wake_word="oye arist", model_path="", on_wake=None):
+    def start_listening(self, callback):
+        with self._background_lock:
+            if self._background_stop and not self._background_stop.is_set():
+                return False
+            stop_event = threading.Event()
+            self._background_stop = stop_event
+
+        def listen_loop():
+            try:
+                while not stop_event.is_set():
+                    try:
+                        text = self.listen(timeout=4, limit=20)
+                    except TimeoutError:
+                        continue
+                    if text.strip() and not stop_event.is_set():
+                        callback(text)
+            except Exception as exc:
+                if not stop_event.is_set():
+                    self.say(f"La escucha se detuvo: {exc}")
+            finally:
+                with self._background_lock:
+                    if self._background_stop is stop_event:
+                        self._background_stop = None
+
+        threading.Thread(target=listen_loop, name="ARIST-manual-listener", daemon=True).start()
+        return True
+
+    def stop_listening(self):
+        with self._background_lock:
+            stop_event = self._background_stop
+            if not stop_event or stop_event.is_set():
+                return False
+            stop_event.set()
+            self._background_stop = None
+            return True
+
+    def wake_loop(self, callback, wake_word="arist", model_path="", on_wake=None):
         try:
-            from vosk import Model, KaldiRecognizer
             import pyaudio
+            from vosk import KaldiRecognizer, Model
         except Exception as exc:
             raise RuntimeError("Para voz local instala requirements-wakeword.txt") from exc
         if not model_path:
             raise RuntimeError("Configura ARIST_VOSK_MODEL_PATH con el modelo español Vosk.")
+
         model = Model(model_path)
         pa = pyaudio.PyAudio()
         stream = None
         recognizer = KaldiRecognizer(model, 16000)
         try:
-            stream = pa.open(format=pyaudio.paInt16, channels=1, rate=16000, input=True, frames_per_buffer=8000)
+            options = {
+                "format": pyaudio.paInt16,
+                "channels": 1,
+                "rate": 16000,
+                "input": True,
+                "frames_per_buffer": 8000,
+            }
+            if self.microphone is not None:
+                options["input_device_index"] = self.microphone
+            stream = pa.open(**options)
             stream.start_stream()
             self.say(f"Activación local por palabra clave habilitada. Di {wake_word}.")
             while True:
@@ -94,6 +163,7 @@ class Voice:
                 text = json.loads(recognizer.Result()).get("text", "").lower()
                 if wake_word.lower() not in text:
                     continue
+
                 stream.stop_stream()
                 stream.close()
                 stream = None
@@ -105,7 +175,7 @@ class Voice:
                 except Exception as exc:
                     self.say(f"No pude procesar la instrucción: {exc}")
                 finally:
-                    stream = pa.open(format=pyaudio.paInt16, channels=1, rate=16000, input=True, frames_per_buffer=8000)
+                    stream = pa.open(**options)
                     stream.start_stream()
                     recognizer = KaldiRecognizer(model, 16000)
         finally:

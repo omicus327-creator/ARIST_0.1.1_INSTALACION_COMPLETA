@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $python = Join-Path $root '.venv\Scripts\python.exe'
 $model = Join-Path $root 'models\vosk-model-small-es-0.42'
@@ -16,11 +16,11 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $pyiArgs = @(
-    '--noconfirm', '--clean', '--onefile', '--noconsole', '--name', 'ARIST',
+    '--noconfirm', '--clean', '--onedir', '--noconsole', '--name', 'ARIST',
     '--icon', $icon,
     '--paths', $root,
     '--distpath', (Join-Path $root 'dist'),
-    '--workpath', (Join-Path $root 'build'),
+    '--workpath', (Join-Path ([System.IO.Path]::GetTempPath()) 'ARIST-build'),
     '--add-data', "$(Join-Path $root 'web');web",
     '--add-data', "$(Join-Path $root 'neon_overlay.ps1');.",
     '--hidden-import', 'speech_recognition',
@@ -37,9 +37,22 @@ if (Test-Path -LiteralPath $model) {
     $pyiArgs += @('--add-data', "${model};models\vosk-model-small-es-0.42")
 }
 $pyiArgs += (Join-Path $root 'arist_app.py')
+$runtimeData = Join-Path $root 'dist\ARIST\data\conversaciones'
+$preserveHome = $null
+if (Test-Path -LiteralPath $runtimeData) {
+    $preserveHome = Join-Path ([System.IO.Path]::GetTempPath()) ("ARIST-data-" + [guid]::NewGuid().ToString('N'))
+    $preservedData = Join-Path $preserveHome 'conversaciones'
+    New-Item -ItemType Directory -Path $preserveHome | Out-Null
+    Copy-Item -LiteralPath $runtimeData -Destination $preservedData -Recurse
+}
 & $python -m PyInstaller @pyiArgs
-if ($LASTEXITCODE -ne 0) { throw 'PyInstaller no pudo compilar ARIST.' }
-$exe = Join-Path $root 'dist\ARIST.exe'
+if ($LASTEXITCODE -ne 0) { if ($preserveHome) { Write-Warning "Conservé las conversaciones en $preserveHome" }; throw 'PyInstaller no pudo compilar ARIST.' }
+$exe = Join-Path $root 'dist\ARIST\ARIST.exe'
+if ($preserveHome) {
+    New-Item -ItemType Directory -Path $runtimeData -Force | Out-Null
+    Get-ChildItem -LiteralPath $preservedData -Force | Copy-Item -Destination $runtimeData -Recurse -Force
+    Remove-Item -LiteralPath $preserveHome -Recurse -Force
+}
 if (-not (Test-Path -LiteralPath $exe)) { throw 'La compilaciÃ³n terminÃ³ sin generar ARIST.exe.' }
 Write-Host "Listo: $exe"
 
